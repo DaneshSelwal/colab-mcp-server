@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="title">
+  <title id="title">Colab MCP</title>
+  <rect x="1" y="1" width="94" height="94" rx="24" fill="#192b23" stroke="#8da99a" stroke-width="2"/>
+  <path d="M68 25a30 30 0 1 0 0 46" fill="none" stroke="#ff905a" stroke-width="10" stroke-linecap="round"/>
+  <path d="m41 37 12 11-12 11m19 0h14" stroke="#faf9f4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

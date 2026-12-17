@@ -5,25 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Connect a local MCP coding agent to a Google Colab notebook. Setup, tool reference, runtime selection and release status.">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Colab MCP Server · Setup and tool reference</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="canonical" href="https://daneshselwal.github.io/colab-mcp-server/">
 <link rel="stylesheet" href="style.css">
 <script src="site.js" defer></script>
 </head>
 <body>
-<header><nav aria-label="Main"><a href="#" class="brand"><span aria-hidden="true">[&gt;]</span> Colab MCP</a>
+<header><nav aria-label="Main"><a href="#" class="brand"><img src="logo.svg" width="36" height="36" alt=""> Colab MCP</a>
 <a href="#install">Setup</a><a href="#tools">Tools</a><a href="https://github.com/DaneshSelwal/colab-mcp-server">GitHub ↗</a></nav></header>
 <main>
 <section class="hero">
-<div><p class="label">01 / Developer preview</p>
+<div><p class="label">Colab MCP Server · Developer preview</p>
 <h1>Run your agent’s code <em>in Colab.</em></h1>
-<p>Connect a coding agent to a notebook, inspect cell output and follow training runs from your editor.</p>
+<p>Use your coding agent to edit notebook cells, check GPU usage and follow training logs from your editor.</p>
 <a class="button" href="#install">Set up locally <span>↓</span></a></div>
 <figure aria-label="Example notebook session">
 <figcaption><span>scratch.ipynb</span> Example</figcaption>
 <pre><span>In [1]</span>   <b>import</b> numpy <b>as</b> np
+         <b>import</b> matplotlib.pyplot <b>as</b> plt
          x = np.arange(100)
-         y = np.sin(x / 10)</pre>
+         y = np.sin(x / 10)
+         plt.plot(x, y)
+         plt.show()</pre>
 <svg viewBox="0 0 420 145" role="img" aria-label="Sine wave plotted against sample index">
 <defs><pattern id="grid" width="35" height="30" patternUnits="userSpaceOnUse"><path d="M35 0H0V30" fill="none" stroke="#434941"/></pattern></defs>
 <rect width="420" height="145" fill="url(#grid)"/>
@@ -35,15 +40,16 @@
 <span>Out</span>      (100,)</pre>
 </figure>
 </section>
-<section id="install"><p class="label">02 / Quick start</p><h2>Connect from your computer</h2>
+<section id="install"><p class="label">Quick start</p><h2>Connect from your computer</h2>
 <p>This page is static. The server runs locally with Python 3.13+ and <a href="https://docs.astral.sh/uv/">uv</a>. Use the same computer for the agent and browser.</p>
 <h3>1. Install the development build</h3>
 <pre class="shell">git clone https://github.com/DaneshSelwal/colab-mcp-server.git
 cd colab-mcp-server
-uv sync --frozen
-./scripts/codex-colab</pre>
-<p>The last command launches Codex on macOS or Linux. For another MCP client, launch <code>uv run --frozen --no-dev colab-mcp</code> over stdio in the project directory.</p>
+uv sync --frozen</pre>
+<button class="copy" type="button" hidden>Copy install commands</button>
+<p>For Codex CLI on macOS or Linux, run <code>./scripts/codex-colab</code> from the project directory. For other clients, copy the <a href="https://github.com/DaneshSelwal/colab-mcp-server#other-mcp-clients">stdio configuration</a>.</p>
 <h3>2. Try a scratch notebook</h3>
+<p>Give your agent this prompt.</p>
 <blockquote>Call attach_colab. After it connects, use run_colab_code to print 6 * 7 and report stdout. Stop if the notebook cannot connect.</blockquote>
 <p>Sign in through Google in the new tab and approve the connection if prompted. Keep the tab open. Expect <code>42</code> in stdout. Never share the connection URL or OAuth token.</p>
 <h3>3. Choose where code runs</h3>
@@ -51,7 +57,7 @@ uv sync --frozen
 <article><h4>Direct VM</h4><p>A separate OAuth session can request CPU, GPU or TPU resources. Configure your own OAuth client locally. Allocations depend on Colab quotas and may consume compute units.</p></article></div>
 <aside>Save checkpoints before changing hardware. Replacing a direct VM discards memory and local files. If a tab lacks a hardware tool, use <strong>Runtime → Change runtime type</strong> in Colab.</aside>
 </section>
-<section id="tools"><p class="label">03 / Tool reference</p><h2>Agent commands</h2>
+<section id="tools"><p class="label">Tool reference</p><h2>Agent commands</h2>
 <p>Use <code>colab_status</code> to inspect the active tab. Operations depend on the tools exposed by the Colab frontend.</p>
 <label for="search">Filter by name or task</label><input id="search" type="search" placeholder="Try runtime, cell or file" autocomplete="off">
 <p id="count" role="status"></p>
@@ -84,7 +90,7 @@ uv sync --frozen
 <div><dt>execute_ml_pipeline</dt><dd>Run Python and collect output, errors and changed file paths.</dd></div>
 </dl>
 </section>
-<section><p class="label">04 / Release status</p><h2>Before using real workloads</h2>
+<section><p class="label">Release status</p><h2>Before using real workloads</h2>
 <p>This independent project is in development. Live Google sign-in, accelerator assignment and browser compatibility still need verification. Start with a disposable notebook and review all code before running it.</p>
 <p><a href="https://github.com/DaneshSelwal/colab-mcp-server/blob/main/RELEASE_CHECKLIST.md">Release checklist ↗</a> · <a href="https://research.google.com/colaboratory/faq.html">Colab limits ↗</a></p></section>
 </main>

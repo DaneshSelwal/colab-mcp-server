@@ -27,7 +27,7 @@ class Page(HTMLParser):
 
 
 def check():
-    allowed = {"index.html", ".nojekyll", "site.js", "style.css"}
+    allowed = {"index.html", ".nojekyll", "site.js", "style.css", "logo.svg"}
     assert {p.name for p in docs.iterdir()} == allowed
     for path in docs.iterdir():
         assert not path.is_symlink()

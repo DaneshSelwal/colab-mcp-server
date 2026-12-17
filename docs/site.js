@@ -11,3 +11,17 @@ function filter() {
 }
 search.addEventListener("input", filter);
 filter();
+
+const copy = document.querySelector(".copy");
+if (navigator.clipboard?.writeText) {
+  copy.hidden = false;
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.querySelector(".shell").textContent);
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Select and copy the commands above";
+    }
+    setTimeout(() => { copy.textContent = "Copy install commands"; }, 2500);
+  });
+}

@@ -1,42 +1,104 @@
-# Colab MCP Server
+<p align="center">
+  <a href="https://daneshselwal.github.io/colab-mcp-server/"><img src="docs/logo.svg" width="96" height="96" alt="Colab MCP logo"></a>
+</p>
+<h1 align="center">Colab MCP Server</h1>
+<p align="center"><strong>Run Python in Google Colab from your coding agent.</strong></p>
+<p align="center">
+  <a href="https://daneshselwal.github.io/colab-mcp-server/">Documentation</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="https://daneshselwal.github.io/colab-mcp-server/#tools">26 tools</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
+<p align="center">
+  <a href="https://github.com/DaneshSelwal/colab-mcp-server/actions/workflows/checks.yml"><img src="https://github.com/DaneshSelwal/colab-mcp-server/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
+  <img src="https://img.shields.io/badge/Python-3.13%2B-306998" alt="Python 3.13 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-285642" alt="Apache 2.0"></a>
+</p>
 
-A local Model Context Protocol server for running a coding agent against Google Colab. It exposes 26 controller tools for notebooks, runtime management, data transfer and training jobs.
+Colab MCP Server connects an agent such as Codex to an open notebook through the Model Context Protocol (MCP). The server runs on your computer. Python runs in Colab, and you can watch the cells and outputs in your browser.
 
-**Developer preview.** The live Google sign-in flow, browser compatibility and accelerator assignment are pending verification. Review the [release checklist](RELEASE_CHECKLIST.md) before using paid resources or sensitive data. This is an independent project, unaffiliated with Google.
+> **Developer preview** · Start with a scratch notebook. Live Google sign-in and accelerator requests still need verification. This independent project is unaffiliated with Google.
 
 ## Quick start
 
-Install Python 3.13+ and [uv](https://docs.astral.sh/uv/). Run the server on the machine with your browser. The first install requires internet access.
+You need [Git](https://git-scm.com/downloads), [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.13 or later, and a browser with access to Colab. Run the agent and server on the same computer as your browser. The notebook workflow uses your browser sign-in.
+
+### 1. Install from GitHub
 
 ```sh
 git clone https://github.com/DaneshSelwal/colab-mcp-server.git
 cd colab-mcp-server
 uv sync --frozen
-uv run --frozen python scripts/live_proxy_check.py
 ```
 
-The live check opens a scratch notebook and appends one cell. Sign in through Google if prompted. It verifies stdout, closes the test proxy and leaves the tab open. Start a new connection for your coding agent.
+### 2. Connect your agent
 
-### Codex
+**Codex CLI on macOS or Linux** · From the repository folder, run the launcher. It configures this session only.
 
-On macOS or Linux with Codex CLI installed, launch `./scripts/codex-colab` from the repository. It overrides the server path and timeouts for this process only. For other MCP hosts use stdio with the following configuration, replacing the example directory with the absolute project path.
+```sh
+./scripts/codex-colab
+```
+
+Using another client or Windows? Follow [Other MCP clients](#other-mcp-clients) and return to step 3.
+
+### 3. Run your first cell
+
+Paste this prompt into your agent.
+
+> Call `attach_colab` with no URL to open a scratch notebook. When connected, use `run_colab_code` to run `print(6 * 7)`. Report stdout and the cell ID. Stop if the notebook cannot connect.
+
+Sign in on Google's page and approve the connection if prompted. Keep the tab open. Look for **42** in the notebook and in the agent’s reply. Never send your password, OAuth token or connection URL to anyone.
+
+<details>
+<summary>Test the connection without an agent</summary>
+
+```sh
+uv run --frozen --no-dev python scripts/live_proxy_check.py
+```
+
+This standalone check opens its own scratch notebook, executes one cell, verifies the output, and closes the test connection. Start a fresh connection when you launch the agent.
+
+</details>
+
+## Other MCP clients
+
+For clients that accept an `mcpServers` JSON object, merge the following entry into your MCP settings. Replace the example path with the absolute path of the cloned repository. On Windows, use a path like `C:/Projects/colab-mcp-server`. If the client asks for a transport, choose **stdio**.
 
 ```json
 {
   "mcpServers": {
     "colab": {
       "command": "uv",
-      "args": ["--directory", "/absolute/path/to/colab-mcp-server", "run", "--frozen", "--no-dev", "colab-mcp"]
+      "args": [
+        "--directory", "/absolute/path/to/colab-mcp-server",
+        "run", "--frozen", "--no-dev", "colab-mcp"
+      ]
     }
   }
 }
 ```
 
-Allow at least 180 seconds for first startup and 300 seconds for tool calls. Try this prompt.
+Restart the client and look for `colab_status` in its tool list. If configurable, allow 180 seconds for startup and 300 seconds per tool call. Continue with [your first cell](#3-run-your-first-cell).
 
-> Use attach_colab to open a scratch notebook. If connected, run print(6 * 7) using run_colab_code and report stdout. Stop on a connection error.
+## Try these prompts
 
-Keep the tab open. When browser launch fails, call `connect_colab`, open its private connection URL locally and call it again to discover capabilities. Never paste this URL in an issue or public log.
+| Goal | Prompt |
+|---|---|
+| Inspect a notebook | “List the cells and summarize what they do. Don’t run or edit anything.” |
+| Check GPU access | “Use get_runtime_info on the notebook and report the GPU name and free disk space. Leave the hardware unchanged.” |
+| Follow an experiment | “List training jobs and show the latest log lines for the running job.” |
+| Export code | “Export the active notebook as a source-only .ipynb and save it locally as experiment.ipynb.” |
+
+See the [searchable tool reference](https://daneshselwal.github.io/colab-mcp-server/#tools) for all 26 commands.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| The agent cannot find the server | Run `uv --version`, check the absolute repository path and restart the client. Desktop apps may need the full path to the uv executable. |
+| The tab did not open | Use `connect_colab` to obtain the private connection URL. Open it locally, sign in, then call `connect_colab` again. |
+| A call timed out | Check the existing cell and output before retrying. The kernel may still be running. |
+| A notebook operation is unavailable | Inspect `colab_status` for the active tab’s capabilities. Some actions require the Colab interface. |
 
 ## Execution targets
 
@@ -73,7 +135,7 @@ For an attached notebook use `change_runtime(target="notebook", hardware="CPU", 
 - **Cells.** Inspect IDs before editing. Replace requires a cell ID. Use `run_all_cells` for a snapshot of code cells. A local timeout stops waiting and does not guarantee cancellation. Inspect output before retrying. Save, output retrieval, moving, deletion, Markdown and interrupt depend on frontend capabilities. `export_notebook` returns nbformat 4 source without outputs or original metadata.
 - **Files.** `colab_files` supports list, mkdir, read and write below /content. Supply base64 data for writes, up to 65,536 decoded bytes. Continue with next_offset. An offset of zero creates a new file unless overwrite is true. Verify the result before appending. This API does not open files on the host. Browser calls can expose file chunks in notebook history.
 - **Jobs.** `training_job(action="start", code="print(42)")` runs a standalone Python subprocess. Use the returned job_id with status or cancel on the same target. Logs and scripts live under /content/.colab-mcp-jobs. Polling a notebook creates cells. Jobs do not share notebook variables, survive VM deletion or automatically checkpoint. Write checkpoints from the training code to durable storage.
-- **Trust.** Read [SECURITY.md](SECURITY.md) before using Drive or untrusted notebooks. Review the full [tool reference](docs/index.html) in the documentation site.
+- **Trust.** Read [SECURITY.md](SECURITY.md) before using Drive or untrusted notebooks. Review the full [tool reference](https://daneshselwal.github.io/colab-mcp-server/#tools) in the documentation site.
 
 ## Verification and GitHub Pages
 
@@ -87,7 +149,7 @@ uv build --wheel
 
 CI checks the server on Python 3.13 and 3.14, including a local stdio handshake. A separate job checks the static website and responsive layout. CI does not use a Google account.
 
-To publish the documentation, push the reviewed files, then configure GitHub Pages to deploy from the main branch and the /docs folder. Keep the server local. The site has no login form, analytics or server endpoints. See [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+The [documentation site](https://daneshselwal.github.io/colab-mcp-server/) is served from `main/docs`. Keep credentials and connection artifacts out of that directory. See the [release checklist](RELEASE_CHECKLIST.md) before publishing a release.
 
 ## License
 

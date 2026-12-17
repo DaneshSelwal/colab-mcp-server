@@ -329,7 +329,8 @@ def test_execute_ml_pipeline_handles_exceptions(runtime_tool):
         stdout = io.StringIO()
         stderr = io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            exec(payload, {}, {})
+            # Notebook cells share one namespace for imports and function globals.
+            exec(payload, {})
 
         return runtime.ColabExecutionResult(
             status="ok",
