@@ -1,6 +1,6 @@
 [project]
 name = "colab-mcp"
-version = "0.1.0"
+version = "0.2.0.dev0"
 description = "An MCP server for Colab"
 readme = "README.md"
 authors = [
@@ -48,3 +48,10 @@ commit = [
 
 [[tool.uv.index]]
 url = "https://pypi.org/simple"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "strict"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/colab_mcp"]

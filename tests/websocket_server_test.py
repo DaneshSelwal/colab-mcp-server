@@ -13,11 +13,13 @@
 # limitations under the License.
 
 import asyncio
-from colab_mcp.websocket_server import ColabWebSocketServer
-from mcp.types import JSONRPCRequest, JSONRPCResponse, JSONRPCMessage
-from mcp.shared.message import SessionMessage
+
 import pytest
 import websockets
+from mcp.shared.message import SessionMessage
+from mcp.types import JSONRPCMessage, JSONRPCRequest, JSONRPCResponse
+
+from colab_mcp.websocket_server import ColabWebSocketServer
 
 
 @pytest.mark.asyncio

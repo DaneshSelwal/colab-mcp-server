@@ -23,11 +23,9 @@ import tempfile
 from fastmcp import FastMCP
 from fastmcp.utilities import logging as fastmcp_logger
 
-from colab_mcp import auth
-from colab_mcp import runtime
+from colab_mcp import auth, runtime
 from colab_mcp.notebook_control import NotebookController
 from colab_mcp.session import ColabSessionProxy
-
 
 mcp = FastMCP(name="ColabMCP")
 
@@ -121,9 +119,7 @@ async def main_async():
         logging.info("enabling session proxy tools")
         session_mcp = ColabSessionProxy()
         await session_mcp.start_proxy_server()
-        mcp.mount(session_mcp.proxy_server)
-        for middleware in session_mcp.middleware:
-            mcp.add_middleware(middleware)
+        # Expose the controller only. Raw tools would stay bound to the first tab.
 
     notebook_controller = NotebookController(
         session_proxy=session_mcp,
@@ -140,12 +136,16 @@ async def main_async():
         await mcp.run_async()
 
     finally:
-        if args.enable_proxy:
-            await session_mcp.cleanup()
-
-        if args.enable_runtime:
-            if crt:
-                crt.stop()
+        try:
+            await notebook_controller.operations.close()
+        finally:
+            try:
+                if session_mcp:
+                    await session_mcp.cleanup()
+            finally:
+                tool = crt or notebook_controller.runtime_tool
+                if tool is not None:
+                    await asyncio.to_thread(tool.stop)
 
 
 def main() -> None:

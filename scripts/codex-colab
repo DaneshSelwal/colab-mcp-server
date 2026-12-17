@@ -1,0 +1,11 @@
+#!/bin/sh
+# Override just this Codex process's MCP configuration.
+set -eu
+root=$(CDPATH= cd "$(dirname "$0")/.." && pwd -P)
+cwd=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1], ensure_ascii=False))' "$root")
+exec codex -c 'mcp_servers.colab_mcp_local.enabled=true' \
+    -c 'mcp_servers.colab_mcp_local.command="uv"' \
+    -c "mcp_servers.colab_mcp_local.cwd=$cwd" \
+    -c 'mcp_servers.colab_mcp_local.args=["run","--frozen","--no-dev","colab-mcp"]' \
+    -c 'mcp_servers.colab_mcp_local.startup_timeout_sec=180' \
+    -c 'mcp_servers.colab_mcp_local.tool_timeout_sec=300' "$@"

@@ -12,10 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import unittest
 import os
 import tempfile
-from unittest.mock import patch, MagicMock, mock_open
+import unittest
+from unittest.mock import MagicMock, patch
 
 from colab_mcp import auth
 
@@ -62,9 +62,8 @@ class TestAuth(unittest.TestCase):
     @patch("colab_mcp.auth.Credentials")
     @patch("colab_mcp.auth.requests.AuthorizedSession")
     @patch("os.path.exists")
-    @patch("builtins.open", new_callable=mock_open)
     def test_get_credentials_expired_token_with_refresh(
-        self, mock_file, mock_exists, mock_session, mock_creds, mock_request
+        self, mock_exists, mock_session, mock_creds, mock_request
     ):
         """Test getting credentials when token is expired but has a refresh token."""
         mock_exists.return_value = True
@@ -79,16 +78,17 @@ class TestAuth(unittest.TestCase):
         session = auth.get_credentials(self.config_path)
 
         mock_creds_instance.refresh.assert_called_once()
-        mock_file.assert_called_with(self.token_path, "w")
+        self.assertEqual(os.stat(self.token_path).st_mode & 0o077, 0)
+        with open(self.token_path) as cached:
+            self.assertEqual(cached.read(), mock_creds_instance.to_json.return_value)
         mock_session.assert_called_once_with(mock_creds_instance)
         self.assertEqual(session, mock_session.return_value)
 
     @patch("colab_mcp.auth.InstalledAppFlow")
     @patch("colab_mcp.auth.requests.AuthorizedSession")
     @patch("os.path.exists")
-    @patch("builtins.open", new_callable=mock_open)
     def test_get_credentials_no_token_full_flow(
-        self, mock_file, mock_exists, mock_session, mock_flow
+        self, mock_exists, mock_session, mock_flow
     ):
         """Test getting credentials when no token exists (full OAuth flow)."""
         mock_exists.return_value = False
@@ -105,7 +105,9 @@ class TestAuth(unittest.TestCase):
             self.config_path, auth.SCOPES
         )
         mock_flow_instance.run_local_server.assert_called_once()
-        mock_file.assert_called_with(self.token_path, "w")
+        self.assertEqual(os.stat(self.token_path).st_mode & 0o077, 0)
+        with open(self.token_path) as cached:
+            self.assertEqual(cached.read(), mock_creds_instance.to_json.return_value)
         mock_session.assert_called_once_with(mock_creds_instance)
         self.assertEqual(session, mock_session.return_value)
 

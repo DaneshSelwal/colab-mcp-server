@@ -16,20 +16,28 @@
 import json
 import logging
 import os
+import threading
 import traceback
 import uuid
 from collections.abc import Iterable
-
-from fastmcp import FastMCP
+from functools import wraps
 
 import jupyter_kernel_client
+from fastmcp import FastMCP
 
-from colab_mcp import auth
-from colab_mcp import client
+from colab_mcp import auth, client
 from colab_mcp.models import ColabExecutionResult, MLPipelineResult
 
-
 ML_PIPELINE_RESULT_MARKER = "__COLAB_MCP_ML_PIPELINE__"
+
+
+def serialized(method):
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return locked
 
 
 class ColabRuntimeTool(object):
@@ -38,6 +46,7 @@ class ColabRuntimeTool(object):
         client_oauth_config: str = "colab-mcp-oauth-config.json",
         token_path: str | None = None,
     ):
+        self._lock = threading.RLock()
         self.__session = None
         self.__colab_prod_client = None
         self.__kernel_client = None
@@ -102,6 +111,80 @@ class ColabRuntimeTool(object):
             self.__kernel_client.start()
         return self.__kernel_client
 
+    @serialized
+    def describe(self):
+        vm = self.__assignment
+        if vm is None:
+            return {"target": "direct", "assigned": False}
+        return {
+            "target": "direct",
+            "assigned": True,
+            "started": self.__started,
+            "hardware": "CPU" if vm.variant.value == 0 else vm.variant.name,
+            "accelerator": vm.accelerator.value,
+            "shape": vm.machine_shape.name,
+        }
+
+    @serialized
+    def provision(self, hardware, accelerator=None, confirm_reset=False, restart=False):
+        """Validate before releasing an existing VM. Never substitute a browser session."""
+        variant = {
+            "CPU": client.Variant.DEFAULT,
+            "GPU": client.Variant.GPU,
+            "TPU": client.Variant.TPU,
+        }[hardware]
+        device = client.Accelerator(accelerator) if accelerator else None
+        allowed = {
+            "CPU": (),
+            "GPU": ("T4", "L4", "A100"),
+            "TPU": ("V2-8", "V5E-1", "V6E-1"),
+        }
+        if accelerator is not None and accelerator not in allowed[hardware]:
+            raise ValueError(f"Invalid accelerator for {hardware}: {accelerator}")
+        if self.__assignment:
+            current = self.describe()
+            if (
+                not restart
+                and current["hardware"] == hardware
+                and (not accelerator or current["accelerator"] == accelerator)
+            ):
+                self.start()
+                return self.describe()
+            if not confirm_reset:
+                raise ValueError(
+                    "Replacing the direct VM loses memory and local files. "
+                    "Save work first, then set confirm_reset=true."
+                )
+            self.stop()
+        self.__id = uuid.uuid4()
+        self.__assignment = self.colab_prod_client.assign(self.__id, variant, device)
+        actual = self.describe()
+        if actual["hardware"] != hardware or (
+            accelerator and actual["accelerator"] != accelerator
+        ):
+            self.stop()
+            raise RuntimeError(f"Unexpected hardware assignment released: {actual}")
+        try:
+            self.start()
+        except Exception:
+            self.stop()
+            raise
+        return self.describe()
+
+    @serialized
+    def restart(self, confirm_reset):
+        current = self.describe()
+        if not current["assigned"]:
+            raise ValueError("No direct VM is assigned.")
+        device = current["accelerator"]
+        return self.provision(
+            current["hardware"],
+            None if device == "NONE" else device,
+            confirm_reset=confirm_reset,
+            restart=True,
+        )
+
+    @serialized
     def start(self):
         """Start a Colab session. Fetch (assign) a VM, and initialize a Jupyter kernel."""
         if self.__started:
@@ -110,20 +193,38 @@ class ColabRuntimeTool(object):
         # All the resources in this class are lazily initialized, so touching the
         # kernel client here will cause use to get a VM assignment, then find the right
         # kernel to use.
-        self.kernel_client.execute("_colab_mcp = True")
+        reply = self.kernel_client.execute("_colab_mcp = True")
+        if isinstance(reply, dict) and reply.get("status") == "error":
+            raise RuntimeError("Direct kernel initialization failed")
         self.__started = True
         logging.info("initialized - assigned %s", self.assignment.endpoint)
 
+    @serialized
     def stop(self):
         """Stop the session. Unassign the VM."""
         if self.__assignment:
             if self.__kernel_client and hasattr(self.__kernel_client, "stop"):
-                self.__kernel_client.stop()
+                try:
+                    self.__kernel_client.stop()
+                except Exception:
+                    logging.warning("Kernel shutdown failed, releasing VM")
+            self.__kernel_client = None
+            self.__started = False
             self.colab_prod_client.unassign(self.__assignment.endpoint)
             self.__started = False
             logging.info("unassigned %s", self.assignment.endpoint)
             self.__kernel_client = None
             self.__assignment = None
+
+    def interrupt(self):
+        # Interrupt must be able to run while execute holds the runtime lock.
+        kernel = self.__kernel_client
+        fn = getattr(kernel, "interrupt", None) or getattr(
+            kernel, "interrupt_kernel", None
+        )
+        if not callable(fn):
+            raise RuntimeError("No active kernel with interrupt support")
+        fn()
 
     def _build_error_result(self, exc: Exception) -> ColabExecutionResult:
         return ColabExecutionResult(
@@ -134,6 +235,7 @@ class ColabRuntimeTool(object):
             traceback=traceback.format_exc().splitlines(),
         )
 
+    @serialized
     def run_runtime_code(self, code: str) -> ColabExecutionResult:
         """Evaluates Python code against the attached Colab runtime.
 
@@ -143,7 +245,7 @@ class ColabRuntimeTool(object):
         Arguments:
             - code (string): the code to execute.
         """
-        logging.info(f"running code {code}")
+        logging.info("Executing code on the direct runtime")
         try:
             self.start()
             reply = self.kernel_client.execute(code)
@@ -260,7 +362,9 @@ parsed = urllib.parse.urlparse(download_url)
 filename = pathlib.Path(parsed.path).name or "downloaded_dataset"
 download_path = os.path.join(extract_to, filename)
 
-with urllib.request.urlopen(download_url) as response, open(download_path, "wb") as output_file:
+if parsed.scheme not in ("http", "https"):
+    raise ValueError("Use an HTTP(S) dataset URL")
+with urllib.request.urlopen(download_url, timeout=60) as response, open(download_path, "wb") as output_file:
     shutil.copyfileobj(response, output_file)
 
 extracted_paths = []
@@ -268,7 +372,7 @@ if zipfile.is_zipfile(download_path):
     with zipfile.ZipFile(download_path) as zip_file:
         extract_to_abs = os.path.abspath(extract_to)
         for member in zip_file.namelist():
-            member_path = os.path.abspath(os.path.join(extract_to_abs, member))
+            member_path = os.path.realpath(os.path.join(extract_to_abs, member))
             if os.path.commonpath([extract_to_abs, member_path]) != extract_to_abs:
                 raise ValueError(f"Attempted path traversal in zip file: {{member}}")
         zip_file.extractall(extract_to)

@@ -95,16 +95,12 @@ class TestColabExecutionResult(unittest.TestCase):
         self.assertEqual(result2.display_items, outputs2)
 
     def test_from_outputs_text(self):
-        outputs = [
-            {"output_type": "update_display_data", "text": "some text update"}
-        ]
+        outputs = [{"output_type": "update_display_data", "text": "some text update"}]
         result = ColabExecutionResult.from_outputs(outputs)
         self.assertEqual(result.text_result, "some text update")
         self.assertEqual(result.display_items, outputs)
 
-        outputs2 = [
-            {"output_type": "update_display_data", "text": ["text", " update"]}
-        ]
+        outputs2 = [{"output_type": "update_display_data", "text": ["text", " update"]}]
         result2 = ColabExecutionResult.from_outputs(outputs2)
         self.assertEqual(result2.text_result, "text update")
 

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Connect a local MCP coding agent to a Google Colab notebook. Setup, tool reference, runtime selection and release status.">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Colab MCP Server · Setup and tool reference</title>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header><nav aria-label="Main"><a href="#" class="brand"><span aria-hidden="true">[&gt;]</span> Colab MCP</a>
+<a href="#install">Setup</a><a href="#tools">Tools</a><a href="https://github.com/DaneshSelwal/colab-mcp-server">GitHub ↗</a></nav></header>
+<main>
+<section class="hero">
+<div><p class="label">01 / Developer preview</p>
+<h1>Run your agent’s code <em>in Colab.</em></h1>
+<p>Connect a coding agent to a notebook, inspect cell output and follow training runs from your editor.</p>
+<a class="button" href="#install">Set up locally <span>↓</span></a></div>
+<figure aria-label="Example notebook session">
+<figcaption><span>scratch.ipynb</span> Example</figcaption>
+<pre><span>In [1]</span>   <b>import</b> numpy <b>as</b> np
+         x = np.arange(100)
+         y = np.sin(x / 10)</pre>
+<svg viewBox="0 0 420 145" role="img" aria-label="Sine wave plotted against sample index">
+<defs><pattern id="grid" width="35" height="30" patternUnits="userSpaceOnUse"><path d="M35 0H0V30" fill="none" stroke="#434941"/></pattern></defs>
+<rect width="420" height="145" fill="url(#grid)"/>
+<path d="M0 75H420" stroke="#7c897b"/>
+<path d="M0 75 C22 45 42 16 66 16 S110 45 132 75 S174 134 198 134 S242 105 264 75 S306 16 330 16 S374 45 396 75 L420 107" fill="none" stroke="#ff905a" stroke-width="3"/>
+<g fill="#ff905a"><circle cx="66" cy="16" r="5"/><circle cx="198" cy="134" r="5"/><circle cx="330" cy="16" r="5"/></g>
+</svg>
+<pre><span>In [2]</span>   <b>print</b>(x.shape)
+<span>Out</span>      (100,)</pre>
+</figure>
+</section>
+<section id="install"><p class="label">02 / Quick start</p><h2>Connect from your computer</h2>
+<p>This page is static. The server runs locally with Python 3.13+ and <a href="https://docs.astral.sh/uv/">uv</a>. Use the same computer for the agent and browser.</p>
+<h3>1. Install the development build</h3>
+<pre class="shell">git clone https://github.com/DaneshSelwal/colab-mcp-server.git
+cd colab-mcp-server
+uv sync --frozen
+./scripts/codex-colab</pre>
+<p>The last command launches Codex on macOS or Linux. For another MCP client, launch <code>uv run --frozen --no-dev colab-mcp</code> over stdio in the project directory.</p>
+<h3>2. Try a scratch notebook</h3>
+<blockquote>Call attach_colab. After it connects, use run_colab_code to print 6 * 7 and report stdout. Stop if the notebook cannot connect.</blockquote>
+<p>Sign in through Google in the new tab and approve the connection if prompted. Keep the tab open. Expect <code>42</code> in stdout. Never share the connection URL or OAuth token.</p>
+<h3>3. Choose where code runs</h3>
+<div class="targets"><article><h4>Notebook</h4><p>Runs in the attached tab. File transfers, probes and job commands append visible cells. Only use trusted code. Mounting Drive gives code access to the mounted files.</p></article>
+<article><h4>Direct VM</h4><p>A separate OAuth session can request CPU, GPU or TPU resources. Configure your own OAuth client locally. Allocations depend on Colab quotas and may consume compute units.</p></article></div>
+<aside>Save checkpoints before changing hardware. Replacing a direct VM discards memory and local files. If a tab lacks a hardware tool, use <strong>Runtime → Change runtime type</strong> in Colab.</aside>
+</section>
+<section id="tools"><p class="label">03 / Tool reference</p><h2>Agent commands</h2>
+<p>Use <code>colab_status</code> to inspect the active tab. Operations depend on the tools exposed by the Colab frontend.</p>
+<label for="search">Filter by name or task</label><input id="search" type="search" placeholder="Try runtime, cell or file" autocomplete="off">
+<p id="count" role="status"></p>
+<dl>
+<div><dt>attach_colab</dt><dd>Open a scratch notebook or a Colab URL and wait for sign-in.</dd></div>
+<div><dt>connect_colab</dt><dd>Refresh notebook capabilities or obtain a private manual connection URL.</dd></div>
+<div><dt>colab_status</dt><dd>List named tabs and inspect direct VM state without allocating a VM.</dd></div>
+<div><dt>open_notebook</dt><dd>Open another tab under a unique name.</dd></div>
+<div><dt>switch_notebook</dt><dd>Select an existing tab by name, including main.</dd></div>
+<div><dt>list_colab_cells</dt><dd>Read cell IDs, types and previews.</dd></div>
+<div><dt>read_colab_cell</dt><dd>Fetch source and available outputs by cell ID.</dd></div>
+<div><dt>write_colab_cell</dt><dd>Append code or replace a specific cell when supported.</dd></div>
+<div><dt>edit_notebook</dt><dd>Insert Markdown, move or delete cells, or clear outputs where supported.</dd></div>
+<div><dt>run_colab_cell</dt><dd>Execute a cell by ID with a local timeout. A timeout does not stop the kernel.</dd></div>
+<div><dt>run_colab_code</dt><dd>Write and execute code in the active notebook.</dd></div>
+<div><dt>run_all_cells</dt><dd>Run code cells in order and stop on the first error by default.</dd></div>
+<div><dt>get_colab_output</dt><dd>Read output exposed by the frontend.</dd></div>
+<div><dt>save_colab_notebook</dt><dd>Request a save if the frontend supports it.</dd></div>
+<div><dt>export_notebook</dt><dd>Return a source-only .ipynb snapshot. Review code for secrets before sharing.</dd></div>
+<div><dt>change_runtime</dt><dd>Request hardware for a direct VM or a compatible notebook tab.</dd></div>
+<div><dt>runtime_action</dt><dd>Restart, disconnect or interrupt a supported target. Direct restart replaces the VM.</dd></div>
+<div><dt>list_direct_sessions</dt><dd>List OAuth runtime assignments without exposing credentials.</dd></div>
+<div><dt>get_runtime_info</dt><dd>Check memory, disk, CPU and GPU use by running Python.</dd></div>
+<div><dt>run_runtime_code</dt><dd>Execute Python on a separate OAuth VM.</dd></div>
+<div><dt>colab_files</dt><dd>List, create directories or transfer base64 file chunks under /content.</dd></div>
+<div><dt>mount_google_drive</dt><dd>Request a Drive mount in the attached notebook.</dd></div>
+<div><dt>training_job</dt><dd>Launch a script, list jobs, poll log output or cancel a process group.</dd></div>
+<div><dt>setup_ml_workspace</dt><dd>Install packages and prepare dataset directories.</dd></div>
+<div><dt>fetch_remote_dataset</dt><dd>Download an HTTP(S) dataset and extract ZIP files.</dd></div>
+<div><dt>execute_ml_pipeline</dt><dd>Run Python and collect output, errors and changed file paths.</dd></div>
+</dl>
+</section>
+<section><p class="label">04 / Release status</p><h2>Before using real workloads</h2>
+<p>This independent project is in development. Live Google sign-in, accelerator assignment and browser compatibility still need verification. Start with a disposable notebook and review all code before running it.</p>
+<p><a href="https://github.com/DaneshSelwal/colab-mcp-server/blob/main/RELEASE_CHECKLIST.md">Release checklist ↗</a> · <a href="https://research.google.com/colaboratory/faq.html">Colab limits ↗</a></p></section>
+</main>
+<footer>Colab MCP Server · Apache 2.0 · Independent project, unaffiliated with Google</footer>
+</body></html>

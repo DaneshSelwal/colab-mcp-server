@@ -13,10 +13,9 @@
 # limitations under the License.
 
 import unittest
-from unittest.mock import MagicMock, patch
 import uuid
 from dataclasses import dataclass
-
+from unittest.mock import MagicMock, patch
 
 from colab_mcp.client import (
     Accelerator,
@@ -25,14 +24,14 @@ from colab_mcp.client import (
     CcuInfo,
     ColabClient,
     ColabEnvironment,
-    ListedAssignments,
     ListedAssignment,
+    ListedAssignments,
     PostAssignmentResponse,
     Shape,
     SubscriptionState,
     SubscriptionTier,
-    Variant,
     UserInfo,
+    Variant,
     uuid_to_web_safe_base64,
 )
 
@@ -162,7 +161,8 @@ class TestColabClient(unittest.TestCase):
             endpoint="existing-endpoint",
             token="existing-token",
             runtime_proxy_info=None,
-            url="/runtime", token_expires_in_seconds=0,
+            url="/runtime",
+            token_expires_in_seconds=0,
             variant=Variant.GPU,
             acc="A100",
         )
@@ -177,7 +177,7 @@ class TestColabClient(unittest.TestCase):
 
     @patch("colab_mcp.client.ColabClient._issue_request")
     def test_unassign(self, mock_issue_request):
-        from colab_mcp.client import GetUnassignRequest, COLAB_XSRF_TOKEN_HEADER
+        from colab_mcp.client import COLAB_XSRF_TOKEN_HEADER, GetUnassignRequest
 
         # Setup mock for the first _issue_request call (GET request)
         mock_response_get = MagicMock()
@@ -193,17 +193,17 @@ class TestColabClient(unittest.TestCase):
         # Check first call (GET)
         call_args_1 = mock_issue_request.call_args_list[0]
         self.assertTrue(call_args_1[0][0].endswith(f"/unassign/{endpoint}"))
-        self.assertEqual(call_args_1[1].get("schema"), GetUnassignRequest)
+        self.assertEqual(call_args_1[1]["config"].schema, GetUnassignRequest)
 
         # Check second call (POST)
         call_args_2 = mock_issue_request.call_args_list[1]
         self.assertTrue(call_args_2[0][0].endswith(f"/unassign/{endpoint}"))
-        self.assertEqual(call_args_2[1].get("method"), "POST")
+        self.assertEqual(call_args_2[1]["config"].method, "POST")
         self.assertEqual(
-            call_args_2[1].get("headers"),
+            call_args_2[1]["config"].headers,
             {COLAB_XSRF_TOKEN_HEADER["key"]: "mock-xsrf-token"},
         )
-        self.assertIsNone(call_args_2[1].get("schema"))
+        self.assertIsNone(call_args_2[1]["config"].schema)
 
 
 if __name__ == "__main__":

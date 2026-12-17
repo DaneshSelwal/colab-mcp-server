@@ -14,14 +14,14 @@
 
 
 import abc
+import base64
+import json
+import logging
+import uuid
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin, urlparse
-import json
-import logging
-import uuid
-import base64
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -49,11 +49,7 @@ class Prod(ColabEnvironment):
 
 
 def uuid_to_web_safe_base64(uuid: uuid.UUID) -> str:
-    return (
-        base64.urlsafe_b64encode(uuid.bytes)
-        .decode("utf-8")
-        .replace("=", "")
-    )
+    return base64.urlsafe_b64encode(uuid.bytes).decode("utf-8").replace("=", "")
 
 
 class Accelerator(str, Enum):
@@ -219,10 +215,8 @@ class ColabClient:
 
     def _strip_xssi_prefix(self, v: str) -> str:
         if not v.startswith(XSSI_PREFIX):
-            self.logger.debug(f"XSSI prefix not found in response: {v}")
             return v
         stripped_v = v[len(XSSI_PREFIX) :]
-        self.logger.debug(f"Stripped XSSI prefix, returning: {stripped_v}")
         return stripped_v
 
     def _issue_request(
@@ -235,7 +229,7 @@ class ColabClient:
 
         parsed_endpoint = urlparse(endpoint)
         params = config.params.copy() if config.params else {}
-        if parsed_endpoint.hostname in urlparse(self.colab_domain).hostname:
+        if parsed_endpoint.hostname == urlparse(self.colab_domain).hostname:
             params["authuser"] = "0"
 
         request_headers = config.headers.copy() if config.headers else {}
@@ -244,17 +238,12 @@ class ColabClient:
             "value"
         ]
 
-        kwargs = config.kwargs or {}
-
-        self.logger.debug(f"Request: {config.method} {endpoint}")
-        self.logger.debug(f"Headers: {request_headers}")
-        self.logger.debug(f"Params: {params}")
+        kwargs = {"timeout": 60, **(config.kwargs or {})}
 
         response = self.session.request(
             config.method, endpoint, headers=request_headers, params=params, **kwargs
         )
         self.logger.debug(f"Response: {response.status_code} {response.reason}")
-        self.logger.debug(f"Response Body: {response.text}")
 
         if not response.ok:
             raise ColabRequestError(
@@ -283,7 +272,9 @@ class ColabClient:
 
     def list_assignments(self) -> List[ListedAssignment]:
         url = urljoin(self.colab_domain, f"{TUN_ENDPOINT}/assignments")
-        assignments = self._issue_request(url, config=RequestConfig(schema=ListedAssignments))
+        assignments = self._issue_request(
+            url, config=RequestConfig(schema=ListedAssignments)
+        )
         return assignments.assignments
 
     def unassign(self, endpoint: str):
@@ -316,7 +307,7 @@ class ColabClient:
                 notebook_hash, assignment.token, variant, accelerator
             )
         except ColabRequestError as e:
-            if e.response.status_code == 412:
+            if e.response is not None and e.response.status_code == 412:
                 raise TooManyAssignmentsError(str(e))
             raise e
 

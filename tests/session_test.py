@@ -13,10 +13,12 @@
 # limitations under the License.
 
 import asyncio
-from colab_mcp import session
-from fastmcp.server.middleware import MiddlewareContext
+from unittest.mock import AsyncMock, Mock, patch
+
 import pytest
-from unittest.mock import patch, AsyncMock, Mock
+from fastmcp.server.middleware import MiddlewareContext
+
+from colab_mcp import session
 
 
 @pytest.fixture(autouse=True)
@@ -148,8 +150,8 @@ class TestCheckSessionProxyToolFn:
     @pytest.mark.asyncio
     async def test_connected(self):
         ctx = Mock()
-        ctx.get_state.side_effect = (
-            lambda k: True if k == session.FE_CONNECTED_KEY else None
+        ctx.get_state.side_effect = lambda k: (
+            True if k == session.FE_CONNECTED_KEY else None
         )
         assert await session.check_session_proxy_tool_fn(ctx) is True
 
@@ -269,3 +271,15 @@ class TestColabSessionProxy:
         proxy._exit_stack = AsyncMock()
         await proxy.cleanup()
         proxy._exit_stack.aclose.assert_called_once()
+
+
+def test_connection_url_only_uses_colab_origins(mock_wss):
+    proxy = session.ColabSessionProxy()
+    proxy.wss = mock_wss
+    assert "mcpProxyToken=" in proxy.build_connect_url()
+    assert "mcpProxyPort=" in proxy.build_connect_url(
+        "https://colab.google.com/drive/id"
+    )
+    for url in ("http://colab.google.com/", "https://colab.google.com.example.org/"):
+        with pytest.raises(ValueError):
+            proxy.build_connect_url(url)

@@ -14,10 +14,12 @@
 
 
 import os
-from google_auth_oauthlib.flow import InstalledAppFlow
+import tempfile
+
+from google.auth.transport import requests
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
-from google.auth.transport import requests
+from google_auth_oauthlib.flow import InstalledAppFlow
 
 OAUTH_SERVER_PORT = 53919
 
@@ -43,12 +45,25 @@ def get_credentials(config, token_path=None):
             creds.refresh(Request())
         else:
             flow = InstalledAppFlow.from_client_secrets_file(config, SCOPES)
-            creds = flow.run_local_server(port=OAUTH_SERVER_PORT)
+            creds = flow.run_local_server(
+                port=OAUTH_SERVER_PORT,
+                authorization_prompt_message=None,
+                timeout_seconds=150,
+            )
 
         token_dir = os.path.dirname(resolved_token_path)
         if token_dir:
             os.makedirs(token_dir, exist_ok=True)
-        with open(resolved_token_path, "w") as token:
-            token.write(creds.to_json())
+        # NamedTemporaryFile creates a private file. Replace atomically after a full write.
+        with tempfile.NamedTemporaryFile(
+            mode="w", dir=token_dir or ".", delete=False, encoding="utf8"
+        ) as token:
+            try:
+                token.write(creds.to_json())
+                token.close()
+                os.replace(token.name, resolved_token_path)
+            finally:
+                if os.path.isfile(token.name):
+                    os.unlink(token.name)
 
     return requests.AuthorizedSession(creds)

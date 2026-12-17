@@ -1,11 +1,9 @@
-import argparse
-import asyncio
-import logging
-import sys
 from unittest import mock
+
 import pytest
 
-from colab_mcp import parse_args, init_logger, main_async, main
+from colab_mcp import init_logger, main, main_async, parse_args
+
 
 def test_parse_args_defaults():
     args = parse_args([])
@@ -14,11 +12,13 @@ def test_parse_args_defaults():
     assert args.client_oauth_config == "colab-mcp-oauth-config.json"
     assert args.log is not None
 
+
 def test_parse_args_custom():
     args = parse_args(["-r", "--disable-proxy", "-c", "custom.json"])
     assert args.enable_runtime is True
     assert args.enable_proxy is False
     assert args.client_oauth_config == "custom.json"
+
 
 @mock.patch("colab_mcp.os.makedirs")
 @mock.patch("colab_mcp.logging.basicConfig")
@@ -34,12 +34,15 @@ def test_init_logger(mock_basic_config, mock_makedirs):
 @mock.patch("colab_mcp.ColabSessionProxy")
 @mock.patch("colab_mcp.NotebookController")
 @mock.patch("colab_mcp.mcp")
-async def test_main_async_defaults(mock_mcp, mock_notebook_controller, mock_session_proxy, mock_init_logger):
+async def test_main_async_defaults(
+    mock_mcp, mock_notebook_controller, mock_session_proxy, mock_init_logger
+):
     mock_session_instance = mock.AsyncMock()
     mock_session_proxy.return_value = mock_session_instance
     mock_session_instance.middleware = []
 
-    mock_controller_instance = mock.Mock()
+    mock_controller_instance = mock.Mock(runtime_tool=None)
+    mock_controller_instance.operations.close = mock.AsyncMock()
     mock_notebook_controller.return_value = mock_controller_instance
 
     # FastMCP.run_async needs an AsyncMock
@@ -63,7 +66,14 @@ async def test_main_async_defaults(mock_mcp, mock_notebook_controller, mock_sess
 @mock.patch("colab_mcp.ColabSessionProxy")
 @mock.patch("colab_mcp.NotebookController")
 @mock.patch("colab_mcp.mcp")
-async def test_main_async_runtime_enabled(mock_mcp, mock_notebook_controller, mock_session_proxy, mock_runtime_tool, mock_get_credentials, mock_init_logger):
+async def test_main_async_runtime_enabled(
+    mock_mcp,
+    mock_notebook_controller,
+    mock_session_proxy,
+    mock_runtime_tool,
+    mock_get_credentials,
+    mock_init_logger,
+):
     mock_session_instance = mock.AsyncMock()
     mock_session_proxy.return_value = mock_session_instance
     mock_session_instance.middleware = []
@@ -71,7 +81,8 @@ async def test_main_async_runtime_enabled(mock_mcp, mock_notebook_controller, mo
     mock_runtime_instance = mock.Mock()
     mock_runtime_tool.return_value = mock_runtime_instance
 
-    mock_controller_instance = mock.Mock()
+    mock_controller_instance = mock.Mock(runtime_tool=None)
+    mock_controller_instance.operations.close = mock.AsyncMock()
     mock_notebook_controller.return_value = mock_controller_instance
 
     mock_mcp.run_async = mock.AsyncMock()
@@ -86,10 +97,15 @@ async def test_main_async_runtime_enabled(mock_mcp, mock_notebook_controller, mo
 @pytest.mark.asyncio
 @mock.patch("colab_mcp.sys.argv", ["colab-mcp", "-r"])
 @mock.patch("colab_mcp.init_logger")
-@mock.patch("colab_mcp.auth.get_credentials", side_effect=PermissionError("Test Permission Error"))
+@mock.patch(
+    "colab_mcp.auth.get_credentials",
+    side_effect=PermissionError("Test Permission Error"),
+)
 @mock.patch("colab_mcp.sys.exit")
 @mock.patch("colab_mcp.mcp")
-async def test_main_async_credentials_error(mock_mcp, mock_exit, mock_get_credentials, mock_init_logger):
+async def test_main_async_credentials_error(
+    mock_mcp, mock_exit, mock_get_credentials, mock_init_logger
+):
     mock_mcp.run_async = mock.AsyncMock()
     # Mock sys.exit to raise SystemExit so the execution stops,
     # mirroring actual behavior. This avoids main_async continuing
@@ -98,6 +114,7 @@ async def test_main_async_credentials_error(mock_mcp, mock_exit, mock_get_creden
     with pytest.raises(SystemExit):
         await main_async()
     mock_exit.assert_called_once()
+
 
 @mock.patch("colab_mcp.asyncio.run")
 def test_main(mock_asyncio_run):

@@ -1,32 +1,32 @@
 # Release checklist
 
-Use this before tagging or shipping a new version of `colab-mcp`.
+Keep the developer preview label until the following checks pass for the revision being released. Record the revision, OS, Python version and pass or fail for each live check without account details.
 
-## Code health
-- [ ] Run the smoke test:
-  - `PYTHONPATH=src python scripts/smoke_test.py`
-- [ ] Run the full test suite:
-  - `PYTHONPATH=src py -m pytest`
-- [ ] Confirm the package imports cleanly:
-  - `PYTHONPATH=src python -c "import colab_mcp"`
+## Automated checks
 
-## Runtime checks
-- [ ] Verify `--enable-proxy` starts the proxy and exposes a connect URL.
-- [ ] Verify `--disable-proxy` still allows runtime-only execution when credentials are present.
-- [ ] Confirm a missing log directory is created automatically.
-- [ ] Confirm auth token cache paths are writable in the target environment.
+- [ ] Install from the lockfile on clean Python 3.13 and 3.14 runners.
+- [ ] Pass lint, unit tests, the local MCP stdio handshake and the smoke test.
+- [ ] Build and install the wheel in a clean environment and verify the colab-mcp entry point.
+- [ ] Verify the documentation registry, search input, asset links and mobile and desktop layouts.
 
-## Notebook flow
-- [ ] Confirm `connect_colab()` returns a connect URL when the proxy is available.
-- [ ] Confirm notebook cell execution returns structured results.
-- [ ] Confirm long-running proxy cell execution respects `timeout_seconds`.
-- [ ] Confirm ML helper paths work:
-  - `setup_ml_workspace`
-  - `fetch_remote_dataset`
-  - `execute_ml_pipeline`
+## Disposable notebook
 
-## Packaging and release
-- [ ] Verify `pyproject.toml` metadata is correct.
-- [ ] Verify `uv sync` succeeds.
-- [ ] Update the changelog or release notes.
-- [ ] Tag the release after all checks pass.
+- [ ] Run scripts/live_proxy_check.py. Verify sign-in, connection, cell execution and stdout.
+- [ ] Confirm the listed frontend capabilities reflect the current Colab version.
+- [ ] Test read, append, replace, Markdown, output, run all, export and save. Record unsupported tools.
+- [ ] Switch between two named scratch tabs and verify edits reach only the selected tab.
+- [ ] Verify a slow call times out without rerunning the cell. Check disconnect and reattachment.
+- [ ] Round-trip synthetic file chunks. Run a small job, inspect logs, cancel and verify termination.
+
+## Optional OAuth and compute checks
+
+- [ ] Test with an approved OAuth client. Check first consent, private cache permissions and refresh.
+- [ ] Confirm CPU assignment and release. Only request paid accelerators with the account owner's approval.
+- [ ] Match requested and observed hardware. Verify mismatches, denial, restart and cleanup.
+- [ ] Confirm a failed notebook change does not allocate a direct VM. Verify no VM remains after teardown.
+
+## Public release
+
+- [ ] Review the staged diff and history for secrets, tokens, user paths, logs and notebook output.
+- [ ] Confirm original copyright and license notices. Review the support matrix and unresolved issues.
+- [ ] Publish only docs through Pages. Check the deployed site and clone instructions from a clean directory.

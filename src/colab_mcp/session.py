@@ -13,11 +13,12 @@
 # limitations under the License.
 
 import asyncio
-from collections.abc import AsyncIterator
 import contextlib
+from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
-from fastmcp import FastMCP, Client
+
+from fastmcp import Client, FastMCP
 from fastmcp.client.transports import ClientTransport
 from fastmcp.dependencies import CurrentContext
 from fastmcp.server.context import Context
@@ -30,6 +31,7 @@ from mcp.types import TextContent
 
 from colab_mcp.websocket_server import (
     COLAB,
+    COLAB_ALT_DOMAIN,
     SCRATCH_PATH,
     ColabWebSocketServer,
 )
@@ -72,7 +74,7 @@ class ColabProxyClient:
         with contextlib.suppress(asyncio.TimeoutError):
             # wait for the connection to be live and for the proxy client to fully initialize
             connection_tasks = asyncio.gather(
-                self.wss.connection_live.wait(), self._start_task
+                self.wss.connection_live.wait(), asyncio.shield(self._start_task)
             )
             await asyncio.wait_for(
                 connection_tasks,
@@ -86,7 +88,7 @@ class ColabProxyClient:
         return self.stubbed_mcp_client
 
     async def _start_proxy_client(self):
-        # blocks until a websocket connection is made successfully
+        await self.wss.connection_live.wait()
         self.proxy_mcp_client = await self._exit_stack.enter_async_context(
             Client(ColabTransport(self.wss))
         )
@@ -98,6 +100,7 @@ class ColabProxyClient:
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         if self._start_task:
             self._start_task.cancel()
+            await asyncio.gather(self._start_task, return_exceptions=True)
         await self._exit_stack.aclose()
 
 
@@ -213,6 +216,11 @@ class ColabSessionProxy:
             return None
         base_url = notebook_url or f"{COLAB}{SCRATCH_PATH}"
         parsed = urlparse(base_url)
+        if parsed.scheme != "https" or f"https://{parsed.netloc.lower()}" not in (
+            COLAB,
+            COLAB_ALT_DOMAIN,
+        ):
+            raise ValueError("Use an HTTPS Google Colab notebook URL.")
         fragment_values = dict(parse_qsl(parsed.fragment, keep_blank_values=True))
         fragment_values["mcpProxyToken"] = self.wss.token
         fragment_values["mcpProxyPort"] = str(self.wss.port)

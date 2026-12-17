@@ -94,7 +94,15 @@ async def test_connect_colab_reports_missing_capabilities(controller):
 
 
 @pytest.mark.asyncio
+async def test_unattached_tab_never_allocates_direct_runtime(controller):
+    with pytest.raises(VisibleNotebookUnavailableError):
+        await controller.run_colab_code("pass")
+    controller.runtime_tool.run_runtime_code.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_run_colab_code_falls_back_to_runtime_when_no_proxy(controller):
+    controller.session_proxy = None
     result = await controller.run_colab_code("print('hello')")
 
     assert result.stdout == "runtime\n"
@@ -316,6 +324,7 @@ async def test_proxy_backend_run_code_cell_resolves_numeric_index_to_real_id():
         "run_code_cell", cellId="aB3_XyZ9"
     )
 
+
 def test_extract_structured_payload_invalid_json(caplog):
     from colab_mcp.notebook_control import _extract_structured_payload
 
@@ -331,3 +340,116 @@ def test_extract_structured_payload_invalid_json(caplog):
     result = _extract_structured_payload(payload)
     assert result == "{invalid json"
     assert "Content is not valid JSON" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tool,stage,expected_id",
+    [
+        ("run_code_cell", "lookup", "0"),
+        ("run_code_cell", "output", "abc123"),
+        ("execute_cell", "output", "0"),
+        ("run_cell", "run", "0"),
+        ("execute_notebook_cell", "run", "0"),
+    ],
+)
+async def test_proxy_timeout_covers_entire_run(tool, stage, expected_id):
+    backend = ProxyNotebookBackend(mock.Mock())
+    backend.tool_map = {
+        "run_cell": tool,
+        "list_cells": "list_cells",
+        "get_output": "get_output",
+    }
+    backend.list_cells = mock.AsyncMock(return_value=[CellSummary(cell_id="abc123")])
+    backend._invoke_tool_name = mock.AsyncMock(return_value={"status": "ok"})
+    backend.get_output = mock.AsyncMock()
+
+    async def stall(*args, **kwargs):
+        await asyncio.Event().wait()
+
+    slow_call = {
+        "lookup": backend.list_cells,
+        "run": backend._invoke_tool_name,
+        "output": backend.get_output,
+    }[stage]
+    slow_call.side_effect = stall
+    async with asyncio.timeout(2):
+        result = await backend.run_cell("0", wait=True, timeout_seconds=0.05)
+
+    slow_call.assert_awaited_once()
+    assert result.status == "error"
+    assert result.error_name == "TimeoutError"
+    assert result.cell_id == expected_id
+
+
+@pytest.mark.asyncio
+async def test_proxy_disabled_timeout_preserves_run_on_output_failure():
+    backend = ProxyNotebookBackend(mock.Mock())
+    backend.tool_map = {"run_cell": "run_code_cell", "get_output": "get_output"}
+    backend._invoke_tool_name = mock.AsyncMock(return_value={"status": "ok"})
+    backend.get_output = mock.AsyncMock(side_effect=RuntimeError("Unavailable"))
+
+    result = await backend.run_cell("abc123", wait=True, timeout_seconds=0)
+
+    backend.get_output.assert_awaited_once_with("abc123")
+    assert result.status == "ok"
+    assert result.cell_id == "abc123"
+
+
+@pytest.mark.asyncio
+async def test_attach_and_execute_in_browser(controller):
+    proxy = controller.session_proxy
+    client = proxy.get_connected_client.return_value
+    client.list_tools = mock.AsyncMock(
+        return_value={
+            "tools": [
+                {"name": name}
+                for name in (
+                    "list_cells",
+                    "read_cell",
+                    "add_code_cell",
+                    "run_code_cell",
+                    "get_output",
+                    "save_notebook",
+                )
+            ]
+        }
+    )
+    client.call_tool = mock.AsyncMock(
+        side_effect=[
+            [],
+            {"cellId": "abc123"},
+            {"status": "ok"},
+            {"stdout": "42\n"},
+        ]
+    )
+
+    def open_tab(url):
+        assert url == proxy.build_connect_url.return_value
+        proxy.is_connected.return_value = True
+        return True
+
+    with mock.patch("webbrowser.open_new_tab", side_effect=open_tab) as browser:
+        status = await controller.attach_colab()
+        assert status["connected"]
+        assert "test-token" not in str(status)
+        assert (await controller.attach_colab())["connected"]
+        browser.assert_called_once()
+
+    result = await controller.run_colab_code("print(6 * 7)")
+    assert result.stdout == "42\n"
+    assert [call.args[0] for call in client.call_tool.await_args_list] == [
+        "list_cells",
+        "add_code_cell",
+        "run_code_cell",
+        "get_output",
+    ]
+    controller.runtime_tool.run_runtime_code.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_attach_timeout_does_not_execute(controller):
+    with mock.patch("webbrowser.open_new_tab", return_value=True):
+        status = await controller.attach_colab(timeout_seconds=1)
+    assert not status["connected"]
+    controller.runtime_tool.run_runtime_code.assert_not_called()

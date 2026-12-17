@@ -5,6 +5,7 @@ import asyncio
 import inspect
 import json
 import logging
+import webbrowser
 from typing import Any, Literal
 
 from fastmcp import FastMCP
@@ -19,34 +20,26 @@ from colab_mcp.models import (
 )
 from colab_mcp.session import ColabSessionProxy
 
-REQUIRED_PROXY_CAPABILITIES = [
-    "list_cells",
-    "read_cell",
-    "write_cell",
-    "run_cell",
-    "get_output",
-    "save_notebook",
-]
+REQUIRED_PROXY_CAPABILITIES = ("list_cells", "write_cell", "run_cell")
+EXECUTION_PROXY_CAPABILITIES = ("write_cell", "run_cell")
 
-EXECUTION_PROXY_CAPABILITIES = [
-    "write_cell",
-    "run_cell",
-]
-
-PROXY_TOOL_PATTERNS = {
-    "list_cells": [("list", "cell"), ("notebook", "cell")],
-    "read_cell": [("read", "cell"), ("get", "cell"), ("cell", "source")],
-    "write_cell": [
-        ("write", "cell"),
-        ("update", "cell"),
-        ("replace", "cell"),
-        ("append", "cell"),
-        ("insert", "cell"),
-        ("set", "cell"),
-    ],
-    "run_cell": [("run", "cell"), ("execute", "cell")],
-    "get_output": [("output",), ("cell", "result"), ("execution", "result")],
-    "save_notebook": [("save", "notebook"), ("save",)],
+# Bind only known operation names. Descriptions may mention unrelated actions.
+NATIVE_TOOLS = {
+    "list_cells": ("list_cells", "get_cells", "list_notebook_cells"),
+    "read_cell": ("read_cell", "get_cell", "get_code_cell", "read_code_cell"),
+    "write_cell": ("add_code_cell", "write_cell", "append_cell", "insert_cell"),
+    "replace_cell": ("update_cell", "replace_cell", "write_cell"),
+    "run_cell": ("run_code_cell", "run_cell", "execute_cell", "execute_notebook_cell"),
+    "get_output": ("get_output", "get_cell_output", "get_code_cell_output"),
+    "save_notebook": ("save_notebook", "save"),
+    "markdown": ("add_text_cell", "add_markdown_cell"),
+    "delete": ("delete_cell",),
+    "move": ("move_cell",),
+    "clear_outputs": ("clear_outputs", "clear_all_outputs"),
+    "interrupt": ("interrupt_execution", "interrupt_kernel"),
+    "restart": ("restart_runtime", "restart_kernel"),
+    "disconnect": ("disconnect_runtime",),
+    "hardware": ("change_runtime", "set_runtime_type"),
 }
 
 
@@ -66,27 +59,6 @@ def _tool_name(tool: Any) -> str:
     return str(getattr(tool, "name", ""))
 
 
-def _tool_description(tool: Any) -> str:
-    if isinstance(tool, dict):
-        return str(tool.get("description", ""))
-    return str(getattr(tool, "description", ""))
-
-
-def _find_best_tool_match(tools: list[Any], patterns: list[tuple[str, ...]]) -> str | None:
-    best_name = None
-    best_score = 0
-    for tool in tools:
-        haystack = f"{_tool_name(tool)} {_tool_description(tool)}".strip().lower()
-        score = 0
-        for pattern in patterns:
-            if all(keyword in haystack for keyword in pattern):
-                score = max(score, len(pattern))
-        if score > best_score:
-            best_score = score
-            best_name = _tool_name(tool)
-    return best_name
-
-
 def _normalize_tool_list(payload: Any) -> list[Any]:
     if payload is None:
         return []
@@ -94,14 +66,15 @@ def _normalize_tool_list(payload: Any) -> list[Any]:
         return payload
     if isinstance(payload, tuple):
         return list(payload)
-    for attr in ("tools", "items"):
-        value = getattr(payload, attr, None)
-        if value is not None:
-            return _normalize_tool_list(value)
     if isinstance(payload, dict):
         for key in ("tools", "items", "result", "data"):
             if key in payload:
                 return _normalize_tool_list(payload[key])
+        return []
+    for attr in ("tools", "items"):
+        value = getattr(payload, attr, None)
+        if value is not None:
+            return _normalize_tool_list(value)
     return []
 
 
@@ -110,17 +83,19 @@ def _extract_structured_payload(payload: Any) -> Any:
         return None
     if isinstance(payload, dict):
         if "structured_content" in payload:
-            return payload["structured_content"]
+            return _extract_structured_payload(payload["structured_content"])
         if "structuredContent" in payload:
-            return payload["structuredContent"]
-        if "result" in payload:
+            return _extract_structured_payload(payload["structuredContent"])
+        if set(payload) == {"result"}:
             return payload["result"]
         return payload
 
     for attr in ("structured_content", "structuredContent", "data", "result"):
         value = getattr(payload, attr, None)
         if value is not None:
-            return value
+            return (
+                _extract_structured_payload(value) if isinstance(value, dict) else value
+            )
 
     content = getattr(payload, "content", None)
     if content:
@@ -133,7 +108,7 @@ def _extract_structured_payload(payload: Any) -> Any:
             try:
                 return json.loads(texts[0])
             except json.JSONDecodeError:
-                logging.warning(f"Content is not valid JSON: {texts[0]}")
+                logging.warning("Content is not valid JSON")
                 return texts[0]
         if texts:
             return "\n".join(texts)
@@ -158,14 +133,19 @@ def _normalize_cells(payload: Any) -> list[CellSummary]:
             )
             continue
 
-        code = str(item.get("code", ""))
+        code = str(item.get("code") or item.get("source") or item.get("content") or "")
         preview = str(item.get("preview", code[:80]))
         cells.append(
             CellSummary(
                 cell_id=str(
                     item.get("cell_id") or item.get("id") or item.get("cellId") or index
                 ),
-                cell_type=str(item.get("cell_type") or item.get("type") or "code"),
+                cell_type=str(
+                    item.get("cell_type")
+                    or item.get("cellType")
+                    or item.get("type")
+                    or "code"
+                ),
                 execution_count=item.get("execution_count")
                 or item.get("executionCount"),
                 preview=preview,
@@ -233,11 +213,19 @@ def _normalize_cell_detail(payload: Any) -> CellDetail:
     if not isinstance(payload, dict):
         return CellDetail(cell_id=str(payload), code=str(payload))
 
-    code = str(payload.get("code", payload.get("source", "")))
+    source = payload.get(
+        "code", payload.get("source", payload.get("content", payload.get("text", "")))
+    )
+    code = "".join(source) if isinstance(source, list) else str(source)
     cell_id = _extract_cell_id(payload)
     return CellDetail(
         cell_id=str(cell_id),
-        cell_type=str(payload.get("cell_type") or payload.get("type") or "code"),
+        cell_type=str(
+            payload.get("cell_type")
+            or payload.get("cellType")
+            or payload.get("type")
+            or "code"
+        ),
         execution_count=payload.get("execution_count") or payload.get("executionCount"),
         preview=str(payload.get("preview") or code[:80]),
         code=code,
@@ -250,7 +238,10 @@ def _build_execution_result_from_dict(
     fallback_cell_id: str | None,
 ) -> ColabExecutionResult:
     if set(payload.keys()) >= {"status", "stdout", "stderr"}:
-        return ColabExecutionResult.model_validate(payload)
+        result = ColabExecutionResult.model_validate(payload)
+        if result.cell_id is None:
+            result.cell_id = fallback_cell_id
+        return result
     outputs = payload.get("outputs")
     if isinstance(outputs, list):
         return ColabExecutionResult.from_outputs(
@@ -273,8 +264,7 @@ def _build_execution_result_from_dict(
             payload.get("cell_id") or payload.get("cellId") or fallback_cell_id or ""
         )
         or None,
-        execution_count=payload.get("execution_count")
-        or payload.get("executionCount"),
+        execution_count=payload.get("execution_count") or payload.get("executionCount"),
         stdout=str(payload.get("stdout", "")),
         stderr=str(payload.get("stderr", "")),
         text_result=payload.get("text_result") or payload.get("textResult"),
@@ -367,6 +357,7 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
     def __init__(self, session_proxy: ColabSessionProxy):
         self.session_proxy = session_proxy
         self.tool_map: dict[str, str] = {}
+        self.schemas = {}
 
     def has_required_capabilities(self) -> bool:
         return all(name in self.tool_map for name in REQUIRED_PROXY_CAPABILITIES)
@@ -404,12 +395,22 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
     async def discover_capabilities(self) -> dict[str, str]:
         tools_payload = await self._call_client_method(["list_tools", "get_tools"])
         tools = _normalize_tool_list(tools_payload)
-        discovered: dict[str, str] = {}
-        for capability, patterns in PROXY_TOOL_PATTERNS.items():
-            best_name = _find_best_tool_match(tools, patterns)
-            if best_name:
-                discovered[capability] = best_name
-        return discovered
+        self.schemas = {
+            _tool_name(t): (
+                t.get("inputSchema")
+                if isinstance(t, dict)
+                else getattr(t, "inputSchema", None)
+            )
+            or {}
+            for t in tools
+        }
+        result = {}
+        for key, names in NATIVE_TOOLS.items():
+            for name in names:
+                if name in self.schemas:
+                    result[key] = name
+                    break
+        return result
 
     async def _invoke_tool(self, capability: str, **arguments):
         tool_name = self.tool_map.get(capability)
@@ -421,14 +422,31 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
         return await self._invoke_tool_name(tool_name, **arguments)
 
     async def _invoke_tool_name(self, tool_name: str, **arguments):
-        try:
-            payload = await self._call_client_method(
-                ["call_tool"], tool_name, arguments=arguments
-            )
-        except TypeError:
-            payload = await self._call_client_method(
-                ["call_tool"], tool_name, arguments
-            )
+        schema = self.schemas.get(tool_name, {})
+        if "properties" in schema:
+            fields = schema["properties"]
+            aliases = {
+                "cellId": ("cell_id", "id"),
+                "cellIndex": ("cell_index", "index"),
+                "code": ("content", "source", "text", "newContent"),
+                "newIndex": ("new_index", "toIndex", "destinationIndex"),
+                "hardware": ("runtime_type", "runtimeType", "variant"),
+            }
+            for key, alternatives in aliases.items():
+                for dest in (key, *alternatives):
+                    if dest in fields and dest not in arguments:
+                        for src in (key, *alternatives):
+                            if src in arguments:
+                                arguments[dest] = arguments[src]
+                                break
+            arguments = {k: v for k, v in arguments.items() if k in fields}
+            missing = set(schema.get("required", [])) - arguments.keys()
+            if missing:
+                raise ValueError(f"{tool_name} requires {sorted(missing)}")
+        # Never replay a mutating call after a transport or decoding failure.
+        payload = await self._call_client_method(
+            ["call_tool"], tool_name, arguments=arguments
+        )
         return _extract_structured_payload(payload)
 
     async def _resolve_cell_index(
@@ -462,6 +480,9 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
                         if cell.cell_id == cell_id:
                             return index
 
+        if cell_id is not None:
+            raise ValueError(f"Unknown cell ID: {cell_id}")
+
         if "list_cells" in self.tool_map:
             cells = (
                 cached_cells if cached_cells is not None else await self.list_cells()
@@ -476,7 +497,9 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
         if _is_real_cell_id(cell_id):
             return str(cell_id)
 
-        candidate_id = await self._try_resolve_by_index(cell_id, cached_cells=cached_cells)
+        candidate_id = await self._try_resolve_by_index(
+            cell_id, cached_cells=cached_cells
+        )
         if candidate_id is not None:
             return candidate_id
 
@@ -507,6 +530,25 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
         return _normalize_cells(await self._invoke_tool("list_cells"))
 
     async def read_cell(self, cell_id: str) -> CellDetail:
+        if "read_cell" not in self.tool_map:
+            payload = await self._invoke_tool("list_cells")
+            cells = payload.get("cells", []) if isinstance(payload, dict) else payload
+            index = await self._resolve_cell_index(
+                cell_id, cached_cells=_normalize_cells(payload)
+            )
+            if not 0 <= index < len(cells):
+                raise ValueError("Invalid cell index")
+            raw = cells[index]
+            if not isinstance(raw, dict) or not {
+                "code",
+                "source",
+                "content",
+                "text",
+            }.intersection(raw):
+                raise VisibleNotebookUnavailableError(
+                    "Frontend returned no cell source"
+                )
+            return _normalize_cell_detail(raw)
         tool_name = self.tool_map.get("read_cell")
         if tool_name and "cell" in tool_name.lower():
             before_cells = (
@@ -526,6 +568,22 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
     async def write_cell(
         self, code: str, cell_id: str | None, mode: Literal["append", "replace"]
     ) -> CellDetail:
+        if mode == "replace":
+            if cell_id is None:
+                raise ValueError("Replacing a cell requires a cell ID")
+            cells = await self.list_cells()
+            index = await self._resolve_cell_index(cell_id, cached_cells=cells)
+            if not 0 <= index < len(cells):
+                raise ValueError("Invalid cell index")
+            resolved = cells[index].cell_id
+            await self._invoke_tool(
+                "replace_cell",
+                cellId=resolved,
+                cellIndex=index,
+                code=code,
+                mode="replace",
+            )
+            return CellDetail(cell_id=resolved, code=code, preview=code[:80])
         tool_name = self.tool_map.get("write_cell")
         if tool_name and "add_code_cell" in tool_name.lower():
             before_cells = (
@@ -580,66 +638,51 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
     async def run_cell(
         self, cell_id: str | None, wait: bool, timeout_seconds: int
     ) -> ColabExecutionResult:
-        tool_name = self.tool_map.get("run_cell")
-        if tool_name and "run_code_cell" in tool_name.lower():
-            before_cells = (
-                await self.list_cells() if "list_cells" in self.tool_map else []
-            )
-            resolved_cell_id = await self._resolve_real_cell_id(
-                cell_id, cached_cells=before_cells
-            )
-            try:
-                payload = await asyncio.wait_for(
-                    self._invoke_tool_name(tool_name, cellId=str(resolved_cell_id)),
-                    timeout=timeout_seconds
-                    if timeout_seconds and timeout_seconds > 0
-                    else None,
-                )
-            except asyncio.TimeoutError:
-                return _timeout_result(resolved_cell_id, timeout_seconds)
-            result = _build_execution_result(payload, fallback_cell_id=resolved_cell_id)
-            if wait and "get_output" in self.tool_map:
-                try:
-                    return await self.get_output(str(resolved_cell_id))
-                except Exception:
-                    return result
-            return result
+        tool_name = self.tool_map.get("run_cell", "").lower()
+        target = cell_id
+        try:
+            async with asyncio.timeout(
+                timeout_seconds if timeout_seconds > 0 else None
+            ):
+                if "run_code_cell" in tool_name:
+                    target = await self._resolve_real_cell_id(cell_id)
+                    payload = await self._invoke_tool("run_cell", cellId=target)
+                elif "run_cell" in tool_name or "execute_cell" in tool_name:
+                    index = await self._resolve_cell_index(cell_id)
+                    target = cell_id or str(index)
+                    payload = await self._invoke_tool("run_cell", cellIndex=index)
+                else:
+                    payload = await self._invoke_tool(
+                        "run_cell",
+                        cell_id=cell_id,
+                        wait=wait,
+                        timeout_seconds=timeout_seconds,
+                    )
+                    return _build_execution_result(payload, fallback_cell_id=cell_id)
 
-        if tool_name and (
-            "run_cell" in tool_name.lower() or "execute_cell" in tool_name.lower()
-        ):
-            before_cells = (
-                await self.list_cells() if "list_cells" in self.tool_map else []
-            )
-            cell_index = await self._resolve_cell_index(
-                cell_id, cached_cells=before_cells
-            )
-            try:
-                payload = await asyncio.wait_for(
-                    self._invoke_tool_name(tool_name, cellIndex=cell_index),
-                    timeout=timeout_seconds
-                    if timeout_seconds and timeout_seconds > 0
-                    else None,
-                )
-            except asyncio.TimeoutError:
-                return _timeout_result(cell_id or str(cell_index), timeout_seconds)
-            result = _build_execution_result(payload, fallback_cell_id=cell_id)
-            if wait and "get_output" in self.tool_map:
-                try:
-                    return await self.get_output(cell_id or str(cell_index))
-                except Exception:
+                result = _build_execution_result(payload, fallback_cell_id=target)
+                if result.status == "error":
                     return result
-            return result
-
-        payload = await self._invoke_tool(
-            "run_cell",
-            cell_id=cell_id,
-            wait=wait,
-            timeout_seconds=timeout_seconds,
-        )
-        return _build_execution_result(payload, fallback_cell_id=cell_id)
+                if wait and "get_output" in self.tool_map:
+                    try:
+                        return await self.get_output(target)
+                    except TimeoutError:
+                        raise
+                    except Exception:
+                        # A failed output lookup can still leave a usable run response.
+                        return result
+                return result
+        except TimeoutError:
+            return _timeout_result(target, timeout_seconds)
 
     async def get_output(self, cell_id: str | None) -> ColabExecutionResult:
+        if "get_output" not in self.tool_map:
+            if cell_id is None:
+                raise ValueError("Supply the cell ID to read inline outputs")
+            detail = await self.read_cell(cell_id)
+            return ColabExecutionResult.from_outputs(
+                detail.outputs, cell_id=detail.cell_id
+            )
         tool_name = self.tool_map.get("get_output")
         if tool_name and cell_id is not None and "cell" in tool_name.lower():
             before_cells = (
@@ -683,6 +726,7 @@ class NotebookController:
         self.capabilities: list[str] = []
         self.logger = logging.getLogger(__name__)
         self.mcp = FastMCP("colab")
+        self.mcp.tool(self.attach_colab)
         self.mcp.tool(self.connect_colab)
         self.mcp.tool(self.list_colab_cells)
         self.mcp.tool(self.read_colab_cell)
@@ -695,6 +739,10 @@ class NotebookController:
         self.mcp.tool(self.setup_ml_workspace)
         self.mcp.tool(self.fetch_remote_dataset)
         self.mcp.tool(self.execute_ml_pipeline)
+        from colab_mcp.operations import Operations
+
+        self.operations = Operations(self)
+        self.operations.register(self.mcp)
 
     def _get_runtime_tool(self):
         if self.runtime_tool is None and self.runtime_tool_factory is not None:
@@ -743,13 +791,63 @@ class NotebookController:
             message=message,
         )
 
+    async def attach_colab(
+        self, notebook_url: str | None = None, timeout_seconds: int = 120
+    ) -> dict[str, Any]:
+        """Open Colab locally and wait for sign-in and notebook tools.
+
+        Omit the URL to reuse the current connection or open a scratch notebook.
+        Only proceed with notebook operations when connected is true.
+        """
+        proxy = self.session_proxy
+        if proxy is None or proxy.wss is None:
+            raise VisibleNotebookUnavailableError(
+                "Start the server with --enable-proxy."
+            )
+        if not 1 <= timeout_seconds <= 240:
+            raise ValueError("timeout_seconds must be between 1 and 240.")
+        if proxy.is_connected():
+            if notebook_url is not None:
+                raise VisibleNotebookUnavailableError(
+                    "A tab is already attached. Cannot verify or switch its notebook URL."
+                )
+        else:
+            url = proxy.build_connect_url(notebook_url)
+            if not url:
+                raise VisibleNotebookUnavailableError(
+                    "No proxy connection URL available."
+                )
+            if not await asyncio.to_thread(webbrowser.open_new_tab, url):
+                raise VisibleNotebookUnavailableError(
+                    "Browser launch failed. Use connect_colab for manual attachment."
+                )
+
+        try:
+            async with asyncio.timeout(timeout_seconds):
+                while not proxy.is_connected():
+                    await asyncio.sleep(0.25)
+                if proxy is not self.session_proxy:
+                    raise VisibleNotebookUnavailableError(
+                        "Active tab changed during attachment"
+                    )
+                status = await self.connect_colab()
+        except TimeoutError:
+            return {
+                "connected": False,
+                "message": "Finish sign-in in the Colab tab, then call connect_colab again.",
+            }
+        return {
+            "connected": status.connected,
+            "capabilities": status.capabilities,
+            "message": status.message,
+        }
+
     async def connect_colab(self, notebook_url: str | None = None) -> ConnectionStatus:
         proxy_backend = self._make_proxy_backend()
+        self.visible_backend = self.execution_backend = None
+        self.visible_backend_name = None
+        self.capabilities = []
         if proxy_backend is None:
-            self.visible_backend = None
-            self.execution_backend = None
-            self.visible_backend_name = None
-            self.capabilities = []
             return self._build_connection_status(
                 connected=False,
                 proxy_connected=False,
@@ -757,7 +855,13 @@ class NotebookController:
                 notebook_url=notebook_url,
             )
 
-        self.capabilities = await proxy_backend.connect()
+        capabilities = await proxy_backend.connect()
+        if (
+            isinstance(proxy_backend, ProxyNotebookBackend)
+            and self.session_proxy is not proxy_backend.session_proxy
+        ):
+            raise VisibleNotebookUnavailableError("Active tab changed during discovery")
+        self.capabilities = capabilities
         self.execution_backend = (
             proxy_backend if proxy_backend.has_execution_capabilities() else None
         )
@@ -820,12 +924,17 @@ class NotebookController:
         mode: Literal["append", "replace"] = "append",
         wait: bool = True,
         timeout_seconds: int = 120,
+        cell_id: str | None = None,
     ) -> ColabExecutionResult:
         execution_backend = self._get_execution_backend()
         if execution_backend is None:
+            if self.session_proxy is not None:
+                raise VisibleNotebookUnavailableError(
+                    "Call attach_colab before executing notebook code."
+                )
             return await self.run_runtime_code(code)
 
-        cell = await execution_backend.write_cell(code, None, mode)
+        cell = await execution_backend.write_cell(code, cell_id, mode)
         result = await execution_backend.run_cell(
             cell_id=cell.cell_id,
             wait=wait,
@@ -845,11 +954,11 @@ class NotebookController:
 
     async def run_runtime_code(self, code: str) -> ColabExecutionResult:
         runtime_tool = self._get_runtime_tool()
-        result = runtime_tool.run_runtime_code(code)
+        result = await asyncio.to_thread(runtime_tool.run_runtime_code, code)
         return await _maybe_await(result)
 
     async def _run_ml_code_via_best_backend(self, code: str) -> ColabExecutionResult:
-        if self._get_execution_backend() is not None:
+        if self.session_proxy is not None or self._get_execution_backend() is not None:
             return await self.run_colab_code(code, mode="append", wait=True)
         return await self.run_runtime_code(code)
 
