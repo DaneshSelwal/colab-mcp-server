@@ -27,7 +27,8 @@ class Page(HTMLParser):
 
 
 def check():
-    allowed = {"index.html", ".nojekyll", "site.js", "style.css", "logo.svg"}
+    pages = ("index.html", "guide.html")
+    allowed = {*pages, ".nojekyll", "site.js", "style.css", "logo.svg"}
     assert {p.name for p in docs.iterdir()} == allowed
     for path in docs.iterdir():
         assert not path.is_symlink()
@@ -35,17 +36,24 @@ def check():
             r"mcpProxyToken=|/Users/|/home/|BEGIN .*PRIVATE KEY|client_secret",
             path.read_text(),
         )
+    parsed = {}
+    for name in pages:
+        parsed[name] = Page()
+        parsed[name].feed((docs / name).read_text())
+    link_count = 0
+    for name, page in parsed.items():
+        for link in page.links:
+            link_count += 1
+            url = urlsplit(link)
+            if url.scheme:
+                assert url.scheme == "https" and url.hostname, link
+            elif url.path:
+                assert url.path in allowed, link
+                if url.fragment:
+                    assert url.fragment in parsed[url.path].ids, link
+            elif url.fragment:
+                assert url.fragment in page.ids, (name, link)
     html = (docs / "index.html").read_text()
-    page = Page()
-    page.feed(html)
-    for link in page.links:
-        url = urlsplit(link)
-        if url.scheme:
-            assert url.scheme == "https" and url.hostname
-        elif url.path:
-            assert url.path in allowed
-        elif url.fragment:
-            assert url.fragment in page.ids
     names = set()
     for filename in ("notebook_control.py", "operations.py"):
         tree = ast.parse((root / "src/colab_mcp" / filename).read_text())
@@ -63,7 +71,7 @@ def check():
         documented
     )
     print(
-        f"Checked {len(names)} controller tools, {len(page.links)} links and {len(allowed)} static files"
+        f"Checked {len(names)} controller tools, {link_count} links and {len(allowed)} static files"
     )
 
 

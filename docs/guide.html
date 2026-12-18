@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Step-by-step user guide for Colab MCP Server: install, connect Claude Code, Codex, Claude Desktop, Cursor or VS Code, run your first cell, and everyday workflows.">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>User guide · Colab MCP Server</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="canonical" href="https://daneshselwal.github.io/colab-mcp-server/guide.html">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header><nav aria-label="Main"><a href="index.html" class="brand"><img src="logo.svg" width="36" height="36" alt=""> Colab MCP</a>
+<a href="guide.html" aria-current="page">Guide</a><a href="index.html#tools">Tools</a><a href="https://github.com/DaneshSelwal/colab-mcp-server">GitHub ↗</a></nav></header>
+<main class="guide">
+<section>
+<p class="label">User guide</p>
+<h1>From zero to your <em>first Colab cell.</em></h1>
+<p>Follow the steps in order. Setup takes about ten minutes. You need a Google account that can open Colab. Your agent, this server and your browser must run on the same computer.</p>
+<ol class="toc" aria-label="Contents">
+<li><a href="#requirements">Install the requirements</a></li>
+<li><a href="#install">Download the server</a></li>
+<li><a href="#connect">Connect your agent</a></li>
+<li><a href="#first-run">Run your first cell</a></li>
+<li><a href="#workflows">Everyday workflows</a></li>
+<li><a href="#gpu">GPUs and direct VMs</a></li>
+<li><a href="#troubleshooting">Troubleshooting</a></li>
+<li><a href="#safety">Safety and privacy</a></li>
+<li><a href="#update">Update or remove</a></li>
+</ol>
+</section>
+
+<section id="requirements"><p class="label">Step 1</p><h2>Install the requirements</h2>
+<ul>
+<li><strong>Git</strong> to download the code. <a href="https://git-scm.com/downloads">Install Git ↗</a></li>
+<li><strong>uv</strong>, which installs Python 3.13 and every dependency for you. <a href="https://docs.astral.sh/uv/getting-started/installation/">Install uv ↗</a></li>
+<li><strong>An MCP client</strong> such as Claude Code, Codex CLI, Claude Desktop, Cursor or VS Code.</li>
+<li><strong>A desktop browser</strong> signed in to the Google account you use for Colab.</li>
+</ul>
+<p>Check the installation in a new terminal. Both commands should print a version number.</p>
+<pre class="shell">git --version
+uv --version</pre>
+</section>
+
+<section id="install"><p class="label">Step 2</p><h2>Download the server</h2>
+<p>Choose a permanent folder, because your agent's settings will point to it. Then run:</p>
+<pre class="shell">git clone https://github.com/DaneshSelwal/colab-mcp-server.git
+cd colab-mcp-server
+uv sync --frozen</pre>
+<p>The last command creates a private environment inside the folder. It does not change your system Python.</p>
+</section>
+
+<section id="connect"><p class="label">Step 3</p><h2>Connect your agent</h2>
+<p>From the <code>colab-mcp-server</code> folder, print a configuration with your real paths already filled in. Pick the client you use:</p>
+<pre class="shell">python3 scripts/mcp_config.py claude-code   # Claude Code
+python3 scripts/mcp_config.py codex         # Codex CLI
+python3 scripts/mcp_config.py json          # Claude Desktop, Cursor, Windsurf and most others
+python3 scripts/mcp_config.py vscode        # VS Code</pre>
+<p>On Windows, type <code>python</code> or <code>py</code> instead of <code>python3</code>.</p>
+
+<div class="clients">
+<article><h3>Claude Code</h3>
+<p>Run the printed <code>claude mcp add …</code> command once. It registers the server for all your projects. Start a new session with <code>claude</code> and type <code>/mcp</code>. You should see <strong>colab</strong> marked as connected.</p></article>
+<article><h3>Codex CLI</h3>
+<p>To try it for one session on macOS or Linux, run <code>./scripts/codex-colab</code>. To keep it, paste the printed block into <code>~/.codex/config.toml</code> and restart Codex.</p></article>
+<article><h3>Claude Desktop</h3>
+<p>Open <strong>Settings → Developer → Edit Config</strong>. Merge the printed <code>colab</code> entry into the existing <code>mcpServers</code> object, save, then quit and reopen the app.</p></article>
+<article><h3>Cursor</h3>
+<p>Open Cursor Settings, find the MCP section and add a new global MCP server. This opens <code>~/.cursor/mcp.json</code>. Merge the printed entry into it, save, and check that the server shows as enabled.</p></article>
+<article><h3>VS Code</h3>
+<p>Create <code>.vscode/mcp.json</code> in your project with the printed content. Alternatively, run <strong>MCP: Open User Configuration</strong> and merge the <code>colab</code> entry. Start it from the code lens that appears above the entry.</p></article>
+<article><h3>Other clients</h3>
+<p>Use the <code>json</code> output and choose the <strong>stdio</strong> transport. If you can set timeouts, allow 180 seconds for startup and 300 seconds for each tool call.</p></article>
+</div>
+<aside>The printed command uses the full path of <code>uv</code>. Desktop apps often start without your terminal's <code>PATH</code>, so a bare <code>uv</code> fails silently there.</aside>
+</section>
+
+<section id="first-run"><p class="label">Step 4</p><h2>Run your first cell</h2>
+<p>Paste this prompt into your agent:</p>
+<blockquote>Call attach_colab with no URL to open a scratch notebook. When connected, use run_colab_code to run print(6 * 7). Report stdout and the cell ID. Stop if the notebook cannot connect.</blockquote>
+<ol>
+<li>A Colab tab opens in your browser. Sign in to Google if asked.</li>
+<li>If Colab asks whether to allow the local connection, approve it.</li>
+<li>Keep the tab open. Watch a new cell appear and print <strong>42</strong>.</li>
+<li>Your agent reports <code>42</code> and the cell ID.</li>
+</ol>
+<p>To open an existing notebook instead, give its URL: <em>“Call attach_colab with notebook_url https://colab.research.google.com/drive/…”</em>.</p>
+<details><summary>Test without an agent</summary>
+<pre class="shell">uv run --frozen --no-dev python scripts/live_proxy_check.py</pre>
+<p>This opens its own scratch notebook, runs one cell and checks the output.</p></details>
+</section>
+
+<section id="workflows"><p class="label">Step 5</p><h2>Everyday workflows</h2>
+<p>Describe what you want in plain words. Your agent picks the tools. These prompts are good starting points.</p>
+<table>
+<thead><tr><th>Task</th><th>Try this prompt</th></tr></thead>
+<tbody>
+<tr><td>Understand a notebook</td><td>“List the cells and summarize what they do. Don’t run or edit anything.”</td></tr>
+<tr><td>Fix a cell</td><td>“Read the cell that loads the data, fix the path error, replace that cell and run it.”</td></tr>
+<tr><td>Check the machine</td><td>“Use get_runtime_info and report the GPU, RAM and free disk.”</td></tr>
+<tr><td>Long training run</td><td>“Start train.py as a training_job, then show me the last 20 log lines every few minutes.”</td></tr>
+<tr><td>Move small files</td><td>“Upload config.yaml to /content/config.yaml with colab_files, then list /content.”</td></tr>
+<tr><td>Work in two notebooks</td><td>“Open a second tab named eval with this URL, then switch back to main.”</td></tr>
+<tr><td>Keep a copy</td><td>“Export the notebook source and save it locally as experiment.ipynb.”</td></tr>
+</tbody>
+</table>
+<h3>Good to know</h3>
+<ul>
+<li><strong>Cells are visible.</strong> Code your agent runs appears as cells in the tab, so you can follow along. Helper calls, such as file transfers, job polling and hardware probes, remove their temporary cell when they succeed. A failed helper cell stays so you can read the error.</li>
+<li><strong>Timeouts don’t stop code.</strong> If a call times out, the kernel may still be running. Ask your agent to read the cell’s output before it retries.</li>
+<li><strong>Jobs run separately.</strong> A <code>training_job</code> is a separate Python process. It doesn’t see notebook variables. Save checkpoints to Drive, because a VM reset deletes <code>/content</code>.</li>
+<li><strong>Reloading is fine.</strong> If the tab reloads or closes, calls that were waiting fail at once instead of hanging. Ask your agent to call <code>attach_colab</code> again to reconnect, then continue.</li>
+</ul>
+</section>
+
+<section id="gpu"><p class="label">Step 6 · optional</p><h2>GPUs and direct VMs</h2>
+<p><strong>In your notebook:</strong> the easiest way to get a GPU is <strong>Runtime → Change runtime type</strong> in the Colab tab. Then ask your agent to run <code>get_runtime_info</code> to confirm what you received.</p>
+<p><strong>Direct VM:</strong> an advanced mode. The server requests its own Colab VM through OAuth, separate from any tab. It needs your own desktop OAuth client file, and it can use your compute units.</p>
+<pre class="shell">uv run --frozen --no-dev colab-mcp --client-oauth-config /path/outside/repo/client.json</pre>
+<p>Then ask: <em>“change_runtime target direct, hardware GPU, accelerator T4, then get_runtime_info target direct.”</em> When you’re done, have the agent disconnect the direct runtime with <code>confirm_reset=true</code> so the VM is released. See the <a href="https://github.com/DaneshSelwal/colab-mcp-server#direct-runtime-setup">direct runtime notes ↗</a>.</p>
+</section>
+
+<section id="troubleshooting"><p class="label">Help</p><h2>Troubleshooting</h2>
+<table>
+<thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>The agent has no Colab tools</td><td>Run <code>python3 scripts/mcp_config.py</code> again and compare the paths with your client settings. Restart the client completely. In Claude Code, check <code>/mcp</code>.</td></tr>
+<tr><td>No browser tab opens</td><td>Ask the agent to call <code>connect_colab</code> and give you the connection URL. Open it yourself in the same computer’s browser, then ask the agent to call <code>connect_colab</code> again.</td></tr>
+<tr><td>“Finish sign-in…”</td><td>Complete Google sign-in in the tab, then ask the agent to call <code>connect_colab</code>.</td></tr>
+<tr><td>“Call attach_colab before executing”</td><td>The tab was closed or never connected. Ask the agent to call <code>attach_colab</code>.</td></tr>
+<tr><td>“Connection closed”</td><td>The tab reloaded or closed during a call. Reconnect, then check the cell’s output before running it again.</td></tr>
+<tr><td>A tool is “unavailable”</td><td>Ask for <code>colab_status</code>. Some actions, such as moving cells or saving, depend on what the current Colab version exposes.</td></tr>
+<tr><td>Startup times out the first time</td><td>The first launch downloads dependencies. Run <code>uv sync --frozen</code> in the folder once, then restart the client.</td></tr>
+</tbody>
+</table>
+<p>The server writes logs to a <code>colab-mcp-logs-…</code> folder in your system temp directory. Remove tokens and URLs before you share a log.</p>
+</section>
+
+<section id="safety"><p class="label">Trust</p><h2>Safety and privacy</h2>
+<ul>
+<li>Never paste your password, OAuth tokens or the connection URL into chat. The URL contains a private key for your local server.</li>
+<li>Start with a scratch notebook. Your agent can edit and run anything in an attached notebook.</li>
+<li>Only mount Google Drive when you need it. Code in the notebook can then read your Drive files.</li>
+<li>Treat notebooks from others as untrusted. Text inside them may try to instruct your agent.</li>
+</ul>
+<p>Read the full <a href="https://github.com/DaneshSelwal/colab-mcp-server/blob/main/SECURITY.md">security notes ↗</a>.</p>
+</section>
+
+<section id="update"><p class="label">Maintenance</p><h2>Update or remove</h2>
+<p>To update, run these commands in the folder, then restart your agent:</p>
+<pre class="shell">git pull
+uv sync --frozen</pre>
+<p>To remove the server, delete its entry from your client settings (for Claude Code: <code>claude mcp remove colab</code>), then delete the folder. Delete <code>~/.colab-mcp-auth-token.json</code> as well if you used a direct VM.</p>
+</section>
+</main>
+<footer>Colab MCP Server · Apache 2.0 · Independent project, unaffiliated with Google</footer>
+</body></html>

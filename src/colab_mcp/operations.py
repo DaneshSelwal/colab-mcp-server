@@ -1,6 +1,7 @@
 """Agent tools. Browser and direct runtimes always have separate identities."""
 
 import asyncio
+import logging
 import re
 from typing import Literal
 
@@ -268,10 +269,27 @@ class Operations:
             backend = self.controller._require_visible_backend()
             cell = await backend.write_cell(code, None, "append")
             result = await backend.run_cell(cell.cell_id, True, 180)
+            decoded = remote.decode_result(result, marker)
+            await self._remove_helper_cell(backend, cell.cell_id)
+            return decoded
         return remote.decode_result(result, marker)
 
+    async def _remove_helper_cell(self, backend, cell_id):
+        """Delete a helper cell after a successful call so polling leaves no clutter.
+
+        Failed or timed-out cells stay visible for inspection.
+        """
+        if "delete" not in getattr(backend, "tool_map", {}):
+            return
+        try:
+            cells = await backend.list_cells()
+            index = next(i for i, c in enumerate(cells) if c.cell_id == cell_id)
+            await backend._invoke_tool("delete", cellId=cell_id, cellIndex=index)
+        except Exception:
+            logging.info("Left helper cell %s in the notebook", cell_id)
+
     async def get_runtime_info(self, target: Target = "notebook") -> dict:
-        """Probe CPU, memory, disk and NVIDIA GPU use. Notebook probes append a code cell."""
+        """Probe CPU, memory, disk and NVIDIA GPU use. Notebook probes use a temporary cell."""
         return await self._execute(target, remote.resources)
 
     async def mount_google_drive(self) -> dict:

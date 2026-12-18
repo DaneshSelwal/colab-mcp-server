@@ -39,6 +39,7 @@ def mock_wss():
 class MockColabWebSocketServer:
     def __init__(self):
         self.connection_live = asyncio.Event()
+        self.connection_closed = asyncio.Event()
         self.read_stream = AsyncMock()
         self.write_stream = AsyncMock()
         self.token = "test-token"
@@ -176,12 +177,17 @@ class TestColabProxyClient:
         mock_wss.connection_live.set()
         assert client.is_connected() is False
         client.proxy_mcp_client = Mock()
+        assert client.is_connected() is False  # not bound to this connection
+        client._bound_connection = mock_wss.connection_closed
         assert client.is_connected() is True
+        mock_wss.connection_closed.set()
+        assert client.is_connected() is False
 
     def test_client_factory_connection_live(self, mock_wss):
         mock_wss.connection_live.set()
         client = session.ColabProxyClient(mock_wss)
         client.proxy_mcp_client = Mock()
+        client._bound_connection = mock_wss.connection_closed
 
         assert client.client_factory() is client.proxy_mcp_client
 
@@ -190,13 +196,11 @@ class TestColabProxyClient:
         assert client.client_factory() is client.stubbed_mcp_client
 
     @pytest.mark.asyncio
-    async def test_await_proxy_connection(self, mock_wss):
+    async def test_await_proxy_connection_times_out(self, mock_wss):
         client = session.ColabProxyClient(mock_wss)
-        client._start_task = asyncio.create_task(asyncio.sleep(0.01))
-        mock_wss.connection_live.set()
         with patch("colab_mcp.session.UI_CONNECTION_TIMEOUT", 0.1):
             await client.await_proxy_connection()
-        await client._start_task
+        assert client.is_connected() is False
 
     @pytest.mark.asyncio
     @patch("colab_mcp.session.Client")
@@ -205,13 +209,20 @@ class TestColabProxyClient:
         self, mock_colab_transport, mock_client, mock_wss
     ):
         mock_client.return_value.__aenter__ = AsyncMock()
+        mock_client.return_value.__aexit__ = AsyncMock(return_value=False)
         client = session.ColabProxyClient(mock_wss)
         mock_wss.connection_live.set()
         async with client:
-            await client._start_task
+            await asyncio.wait_for(client.ready.wait(), 1)
+            assert client.is_connected()
+            mock_wss.connection_closed.set()
+            mock_wss.connection_live.clear()
+            await asyncio.sleep(0.05)
+            assert client.proxy_mcp_client is None
 
         mock_colab_transport.assert_called_once_with(mock_wss)
         mock_client.assert_called_with(mock_colab_transport.return_value)
+        mock_client.return_value.__aexit__.assert_awaited_once()
 
 
 class TestColabTransport:

@@ -1,27 +1,35 @@
 const search = document.querySelector("#search");
-const rows = Array.from(document.querySelectorAll("dl div"));
-function filter() {
-  const query = search.value.trim().toLowerCase();
-  let count = 0;
-  for (const row of rows) {
-    row.hidden = !row.textContent.toLowerCase().includes(query);
-    if (!row.hidden) count++;
-  }
-  document.querySelector("#count").textContent = count + " of " + rows.length + " tools";
-}
-search.addEventListener("input", filter);
-filter();
-
-const copy = document.querySelector(".copy");
-if (navigator.clipboard?.writeText) {
-  copy.hidden = false;
-  copy.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(document.querySelector(".shell").textContent);
-      copy.textContent = "Copied";
-    } catch {
-      copy.textContent = "Select and copy the commands above";
+if (search) {
+  const rows = Array.from(document.querySelectorAll("dl div"));
+  const count = document.querySelector("#count");
+  const filter = () => {
+    const query = search.value.trim().toLowerCase();
+    let shown = 0;
+    for (const row of rows) {
+      row.hidden = !row.textContent.toLowerCase().includes(query);
+      if (!row.hidden) shown++;
     }
-    setTimeout(() => { copy.textContent = "Copy install commands"; }, 2500);
-  });
+    count.textContent = shown + " of " + rows.length + " tools";
+  };
+  search.addEventListener("input", filter);
+  filter();
+}
+
+if (navigator.clipboard?.writeText) {
+  for (const block of document.querySelectorAll("pre.shell")) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "copy";
+    button.textContent = "Copy";
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(block.textContent);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy the text above";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 2500);
+    });
+    block.after(button);
+  }
 }

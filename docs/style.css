@@ -43,3 +43,21 @@ footer{padding:35px 0;font-size:.85rem}
 .copy:hover{border-color:var(--accent);color:var(--accent)}
 @media(max-width:400px){nav{gap:9px}.brand{font-size:.86rem}figure pre{font-size:clamp(.55rem,2.64vw,.72rem)}}
 @media(min-width:801px) and (max-width:1000px){figure pre{font-size:1.14vw}}
+
+/* Guide page */
+nav a[aria-current]{color:var(--accent)}
+.guide h1{font-size:clamp(2.8rem,5.4vw,4.6rem)}
+.guide h3{font-size:1.15rem}
+.guide ul,.guide ol{max-width:74ch;padding-left:1.3em;color:#485347}
+.guide li{margin:.4em 0}
+.toc{margin-top:1.4em}.toc li{margin:0 0 .55em;break-inside:avoid}
+.toc{columns:2;column-gap:3rem;font-size:1.02rem}
+.clients{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin:1.6em 0}
+.clients h3{margin:0 0 .3em}
+table{border-collapse:collapse;width:100%;max-width:960px;margin:1.2em 0;font-size:.95rem}
+th,td{text-align:left;vertical-align:top;padding:12px 14px 12px 0;border-top:1px solid var(--line)}
+th{font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;font-family:var(--mono)}
+td:first-child{width:30%;font-weight:600}
+details{margin:1.4em 0;max-width:800px}summary{cursor:pointer;font-weight:600}
+code{overflow-wrap:anywhere}
+@media(max-width:800px){.toc{columns:1}th,td{display:block;width:auto!important;padding:6px 0}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:8px 0}td{border:0}}

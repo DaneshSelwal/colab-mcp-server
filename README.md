@@ -4,7 +4,7 @@
 <h1 align="center">Colab MCP Server</h1>
 <p align="center"><strong>Run Python in Google Colab from your coding agent.</strong></p>
 <p align="center">
-  <a href="https://daneshselwal.github.io/colab-mcp-server/">Documentation</a> ·
+  <a href="https://daneshselwal.github.io/colab-mcp-server/guide.html">User guide</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="https://daneshselwal.github.io/colab-mcp-server/#tools">26 tools</a> ·
   <a href="#troubleshooting">Troubleshooting</a>
@@ -33,13 +33,16 @@ uv sync --frozen
 
 ### 2. Connect your agent
 
-**Codex CLI on macOS or Linux** · From the repository folder, run the launcher. It configures this session only.
+Print a ready-to-paste configuration with this folder's absolute path and the full path of `uv` already filled in. Use `python` instead of `python3` on Windows.
 
 ```sh
-./scripts/codex-colab
+python3 scripts/mcp_config.py claude-code   # prints a `claude mcp add` command
+python3 scripts/mcp_config.py codex         # block for ~/.codex/config.toml
+python3 scripts/mcp_config.py json          # Claude Desktop, Cursor and most other clients
+python3 scripts/mcp_config.py vscode        # .vscode/mcp.json
 ```
 
-Using another client or Windows? Follow [Other MCP clients](#other-mcp-clients) and return to step 3.
+For a one-off Codex CLI session on macOS or Linux, run `./scripts/codex-colab` instead. The [user guide](https://daneshselwal.github.io/colab-mcp-server/guide.html#connect) shows where each client keeps its settings.
 
 ### 3. Run your first cell
 
@@ -62,7 +65,7 @@ This standalone check opens its own scratch notebook, executes one cell, verifie
 
 ## Other MCP clients
 
-For clients that accept an `mcpServers` JSON object, merge the following entry into your MCP settings. Replace the example path with the absolute path of the cloned repository. On Windows, use a path like `C:/Projects/colab-mcp-server`. If the client asks for a transport, choose **stdio**.
+`python3 scripts/mcp_config.py json` prints this entry with your paths. To write it by hand, merge the following entry into your MCP settings. Replace the example path with the absolute path of the cloned repository. On Windows, use a path like `C:/Projects/colab-mcp-server`. If the client asks for a transport, choose **stdio**.
 
 ```json
 {
@@ -98,6 +101,7 @@ See the [searchable tool reference](https://daneshselwal.github.io/colab-mcp-ser
 | The agent cannot find the server | Run `uv --version`, check the absolute repository path and restart the client. Desktop apps may need the full path to the uv executable. |
 | The tab did not open | Use `connect_colab` to obtain the private connection URL. Open it locally, sign in, then call `connect_colab` again. |
 | A call timed out | Check the existing cell and output before retrying. The kernel may still be running. |
+| A call failed with "Connection closed" | The tab closed or reloaded during the call. Call `attach_colab` to reconnect, then check the cell before retrying. |
 | A notebook operation is unavailable | Inspect `colab_status` for the active tab’s capabilities. Some actions require the Colab interface. |
 
 ## Execution targets
@@ -131,10 +135,11 @@ For an attached notebook use `change_runtime(target="notebook", hardware="CPU", 
 
 ## Workflow guide
 
-- **Sessions.** The first tab is named `main`. Use `open_notebook` for another named tab, `switch_notebook` to select it, and `colab_status` to inspect the selection. Serialize tab changes and edits. Names last for this server process. If a connection is lost, reconnect or open a fresh named tab and verify notebook contents.
+- **Sessions.** The first tab is named `main`. Use `open_notebook` for another named tab, `switch_notebook` to select it, and `colab_status` to inspect the selection. Serialize tab changes and edits. Names last for this server process. If a tab closes or reloads, pending calls fail with "Connection closed". Call `attach_colab` to reconnect the same tab name, then verify notebook contents.
 - **Cells.** Inspect IDs before editing. Replace requires a cell ID. Use `run_all_cells` for a snapshot of code cells. A local timeout stops waiting and does not guarantee cancellation. Inspect output before retrying. Save, output retrieval, moving, deletion, Markdown and interrupt depend on frontend capabilities. `export_notebook` returns nbformat 4 source without outputs or original metadata.
 - **Files.** `colab_files` supports list, mkdir, read and write below /content. Supply base64 data for writes, up to 65,536 decoded bytes. Continue with next_offset. An offset of zero creates a new file unless overwrite is true. Verify the result before appending. This API does not open files on the host. Browser calls can expose file chunks in notebook history.
-- **Jobs.** `training_job(action="start", code="print(42)")` runs a standalone Python subprocess. Use the returned job_id with status or cancel on the same target. Logs and scripts live under /content/.colab-mcp-jobs. Polling a notebook creates cells. Jobs do not share notebook variables, survive VM deletion or automatically checkpoint. Write checkpoints from the training code to durable storage.
+- **Jobs.** `training_job(action="start", code="print(42)")` runs a standalone Python subprocess. Use the returned job_id with status or cancel on the same target. Logs and scripts live under /content/.colab-mcp-jobs. Notebook helper calls (files, jobs, runtime probes, Drive mount) run in a temporary cell that is deleted after success when the frontend supports deletion. Failed helper cells stay for inspection. Jobs do not share notebook variables, survive VM deletion or automatically checkpoint. Write checkpoints from the training code to durable storage.
+- **Guide.** The [user guide](https://daneshselwal.github.io/colab-mcp-server/guide.html) walks through setup, client configuration, workflows and troubleshooting.
 - **Trust.** Read [SECURITY.md](SECURITY.md) before using Drive or untrusted notebooks. Review the full [tool reference](https://daneshselwal.github.io/colab-mcp-server/#tools) in the documentation site.
 
 ## Verification and GitHub Pages

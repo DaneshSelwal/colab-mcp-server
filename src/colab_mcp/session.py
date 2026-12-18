@@ -14,6 +14,7 @@
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
@@ -60,26 +61,34 @@ class ColabTransport(ClientTransport):
 
 
 class ColabProxyClient:
+    """Keeps one MCP client session per browser connection.
+
+    A reloaded or reopened tab starts a new MCP server, so every connection
+    gets a fresh session and initialize handshake.
+    """
+
     def __init__(self, wss: ColabWebSocketServer):
         self.wss = wss
         self.stubbed_mcp_client = Client(FastMCP())
         self.proxy_mcp_client: Client | None = None
-        self._exit_stack = AsyncExitStack()
+        self.ready = asyncio.Event()
+        self._bound_connection: asyncio.Event | None = None
         self._start_task = None
 
     def is_connected(self):
-        return self.wss.connection_live.is_set() and self.proxy_mcp_client is not None
+        return (
+            self.wss.connection_live.is_set()
+            and self.proxy_mcp_client is not None
+            and self._bound_connection is self.wss.connection_closed
+            and not self._bound_connection.is_set()
+        )
 
     async def await_proxy_connection(self):
         with contextlib.suppress(asyncio.TimeoutError):
-            # wait for the connection to be live and for the proxy client to fully initialize
-            connection_tasks = asyncio.gather(
-                self.wss.connection_live.wait(), asyncio.shield(self._start_task)
-            )
-            await asyncio.wait_for(
-                connection_tasks,
-                timeout=UI_CONNECTION_TIMEOUT,
-            )
+            async with asyncio.timeout(UI_CONNECTION_TIMEOUT):
+                while not self.is_connected():
+                    self.ready.clear()
+                    await self.ready.wait()
 
     def client_factory(self):
         if self.is_connected():
@@ -87,11 +96,26 @@ class ColabProxyClient:
         # return a client mapped to a stubbed mcp server if there is no session proxy
         return self.stubbed_mcp_client
 
+    async def _serve_connection(self):
+        closed = self.wss.connection_closed
+        try:
+            async with Client(ColabTransport(self.wss)) as client:
+                self.proxy_mcp_client = client
+                self._bound_connection = closed
+                self.ready.set()
+                await closed.wait()
+        except Exception as exc:
+            logging.warning(f"Colab frontend session failed: {exc!r}")
+        finally:
+            self.proxy_mcp_client = None
+            self._bound_connection = None
+        # A failed handshake must not spin: wait for this connection to end.
+        await closed.wait()
+
     async def _start_proxy_client(self):
-        await self.wss.connection_live.wait()
-        self.proxy_mcp_client = await self._exit_stack.enter_async_context(
-            Client(ColabTransport(self.wss))
-        )
+        while True:
+            await self.wss.connection_live.wait()
+            await self._serve_connection()
 
     async def __aenter__(self):
         self._start_task = asyncio.create_task(self._start_proxy_client())
@@ -101,7 +125,6 @@ class ColabProxyClient:
         if self._start_task:
             self._start_task.cancel()
             await asyncio.gather(self._start_task, return_exceptions=True)
-        await self._exit_stack.aclose()
 
 
 class ColabProxyMiddleware(Middleware):

@@ -52,14 +52,19 @@ class ColabWebSocketServer:
         self._read_stream_writer: MemoryObjectSendStream[SessionMessage | Exception]
         self.write_stream: MemoryObjectSendStream[SessionMessage]
         self._write_stream_reader: MemoryObjectReceiveStream[SessionMessage]
+        # Set when the current browser connection ends. Replaced per connection.
+        self.connection_closed = asyncio.Event()
+        self._open_streams()
+        self.token = secrets.token_urlsafe(16)
 
+    def _open_streams(self):
+        """Create fresh streams. An MCP client session closes its streams on exit."""
         self._read_stream_writer, self.read_stream = anyio.create_memory_object_stream(
             0
         )
         self.write_stream, self._write_stream_reader = (
             anyio.create_memory_object_stream(0)
         )
-        self.token = secrets.token_urlsafe(16)
 
     async def _read_from_socket(self, websocket):
         """Listens to the socket and puts messages into the read stream."""
@@ -124,27 +129,32 @@ class ColabWebSocketServer:
             return
 
         async with self.connection_lock:
+            self._open_streams()
+            closed = self.connection_closed = asyncio.Event()
+            self.connection_live.set()
+            tasks = [
+                asyncio.create_task(self._read_from_socket(websocket)),
+                asyncio.create_task(self._write_to_socket(websocket)),
+            ]
             try:
-                self.connection_live.set()
-
-                reading_task = asyncio.create_task(self._read_from_socket(websocket))
-                writing_task = asyncio.create_task(self._write_to_socket(websocket))
-                _, pending = await asyncio.wait(
-                    [reading_task, writing_task], return_when=asyncio.FIRST_COMPLETED
-                )
-
-                for task in pending:
-                    task.cancel()
-
-            except websockets.exceptions.ConnectionClosed as e:
-                logging.info(f"Connection closed: {e.code} - {e.reason}")
-                await self._read_stream_writer.send(
-                    Exception("Colab Frontend disconnected")
-                )
-            except Exception as e:
-                logging.error(f"Unexpected error: {e}")
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    error = None if task.cancelled() else task.exception()
+                    if isinstance(error, ConnectionClosed):
+                        logging.info(f"Connection closed: {error}")
+                    elif error is not None:
+                        logging.error(f"Unexpected error: {error!r}")
             finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
                 self.connection_live.clear()
+                # Ending the streams fails in-flight requests instead of
+                # leaving them waiting for a tab that has gone away.
+                self._read_stream_writer.close()
+                self._write_stream_reader.close()
+                closed.set()
+                logging.info("Colab frontend disconnected")
 
     async def __aenter__(self):
         self._server = await websockets.serve(

@@ -551,12 +551,8 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
             return _normalize_cell_detail(raw)
         tool_name = self.tool_map.get("read_cell")
         if tool_name and "cell" in tool_name.lower():
-            before_cells = (
-                await self.list_cells() if "list_cells" in self.tool_map else []
-            )
-            resolved_cell_id = await self._resolve_real_cell_id(
-                cell_id, cached_cells=before_cells
-            )
+            # Lists cells only when cell_id is an index rather than a real ID.
+            resolved_cell_id = await self._resolve_real_cell_id(cell_id)
             if "cellid" in tool_name.lower() or "code_cell" in tool_name.lower():
                 return _normalize_cell_detail(
                     await self._invoke_tool_name(tool_name, cellId=resolved_cell_id)
@@ -685,12 +681,7 @@ class ProxyNotebookBackend(HeadlessNotebookBackend):
             )
         tool_name = self.tool_map.get("get_output")
         if tool_name and cell_id is not None and "cell" in tool_name.lower():
-            before_cells = (
-                await self.list_cells() if "list_cells" in self.tool_map else []
-            )
-            resolved_cell_id = await self._resolve_real_cell_id(
-                cell_id, cached_cells=before_cells
-            )
+            resolved_cell_id = await self._resolve_real_cell_id(cell_id)
             if "cellid" in tool_name.lower() or "code_cell" in tool_name.lower():
                 payload = await self._invoke_tool_name(
                     tool_name, cellId=resolved_cell_id

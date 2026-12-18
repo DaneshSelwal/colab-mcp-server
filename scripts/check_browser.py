@@ -17,6 +17,12 @@ with sync_playwright() as pw:
         assert page.locator("dt:visible").all_inner_texts() == ["training_job"]
         page.locator("#search").fill("")
         assert page.locator("dt:visible").count() == page.locator("dt").count()
+        page.goto((Path(__file__).resolve().parents[1] / "docs/guide.html").as_uri())
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        buttons = page.locator("button.copy").count()
+        if page.evaluate("!!navigator.clipboard?.writeText"):
+            assert buttons == page.locator("pre.shell").count()
+        assert page.locator("#connect .clients article").count() == 6
         assert not errors, errors
         page.close()
     browser.close()
