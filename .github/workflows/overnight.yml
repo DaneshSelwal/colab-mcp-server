@@ -1,0 +1,53 @@
+name: Overnight Colab checks
+on:
+  workflow_dispatch:
+  schedule:
+    # Tashkent (UTC+5), 20:00 Dec 18 to 08:00 Dec 19, inclusive.
+    - cron: '0,30 15-23 18 12 *'
+    - cron: '0,30 0-2 19 12 *'
+    - cron: '0 3 19 12 *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: colab-overnight
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # GitHub cron has no year field. Expire the checks after this night.
+      - name: Check the scheduled window
+        id: window
+        run: |
+          now=$(date -u +%Y%m%d%H%M)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || (( now >= 202612181500 && now < 202612190330 )); then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.window.outputs.active == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: steps.window.outputs.active == 'true'
+        with:
+          python-version: "3.13"
+      - name: Verify live Pages assets
+        if: steps.window.outputs.active == 'true'
+        run: |
+          site=https://daneshselwal.github.io/colab-mcp-server
+          python scripts/check_site.py
+          for asset in index.html logo.svg style.css site.js; do
+            curl --fail --silent --show-error --location --retry 3 --max-time 30 "$site/$asset" -o "$RUNNER_TEMP/$asset"
+            cmp "docs/$asset" "$RUNNER_TEMP/$asset"
+          done
+      - name: Test the server without a Google account
+        if: always() && steps.window.outputs.active == 'true'
+        run: |
+          python -m pip install uv==0.11.8
+          uv sync --locked --python 3.13
+          uv run --frozen python scripts/smoke_test.py
+          uv run --frozen pytest tests -q -W error::RuntimeWarning

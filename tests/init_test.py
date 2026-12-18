@@ -120,3 +120,5 @@ async def test_main_async_credentials_error(
 def test_main(mock_asyncio_run):
     main()
     mock_asyncio_run.assert_called_once()
+    # The mock captures the coroutine instead of running it.
+    mock_asyncio_run.call_args.args[0].close()
