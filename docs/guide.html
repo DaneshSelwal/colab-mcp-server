@@ -26,6 +26,7 @@
 <li><a href="#connect">Connect your agent</a></li>
 <li><a href="#first-run">Run your first cell</a></li>
 <li><a href="#workflows">Everyday workflows</a></li>
+<li><a href="#examples">Kaggle data examples</a></li>
 <li><a href="#gpu">GPUs and direct VMs</a></li>
 <li><a href="#troubleshooting">Troubleshooting</a></li>
 <li><a href="#safety">Safety and privacy</a></li>
@@ -112,8 +113,36 @@ python3 scripts/mcp_config.py vscode        # VS Code</pre>
 <li><strong>Cells are visible.</strong> Code your agent runs appears as cells in the tab, so you can follow along. Helper calls, such as file transfers, job polling and hardware probes, remove their temporary cell when they succeed. A failed helper cell stays so you can read the error.</li>
 <li><strong>Timeouts don’t stop code.</strong> If a call times out, the kernel may still be running. Ask your agent to read the cell’s output before it retries.</li>
 <li><strong>Jobs run separately.</strong> A <code>training_job</code> is a separate Python process. It doesn’t see notebook variables. Save checkpoints to Drive, because a VM reset deletes <code>/content</code>.</li>
+<li><strong>Current Colab support.</strong> Verified live in December 2026: connect, list, read, append and replace cells, run code, Markdown, move, delete, files, jobs, runtime info, export and reconnect. The current Colab frontend does not expose save, separate output reads, interrupt, restart or hardware changes. Use the Colab menus for those.</li>
 <li><strong>Reloading is fine.</strong> If the tab reloads or closes, calls that were waiting fail at once instead of hanging. Ask your agent to call <code>attach_colab</code> again to reconnect, then continue.</li>
 </ul>
+</section>
+
+<section id="examples"><p class="label">Examples</p><h2>Compute in Colab, results on your computer</h2>
+<p>The usual pattern: your agent writes code, Colab runs it on its CPU or GPU, and the results come back to your computer. Large data stays in the cloud. Kaggle is a convenient place to keep datasets.</p>
+<h3>Kaggle access</h3>
+<p>Public datasets usually download without a key. For private datasets or competitions, open the 🔑 <strong>Secrets</strong> panel in Colab’s left sidebar once and add <code>KAGGLE_USERNAME</code> and <code>KAGGLE_KEY</code>. Allow notebook access when asked. Never paste the key into your agent’s chat.</p>
+<pre class="shell">import os, kagglehub
+from google.colab import userdata
+for name in ("KAGGLE_USERNAME", "KAGGLE_KEY"):
+    try:
+        os.environ[name] = userdata.get(name)
+    except Exception:
+        pass  # public datasets work without a key
+path = kagglehub.dataset_download("owner/dataset-name")
+print(path)</pre>
+<h3>Prompts to try</h3>
+<table>
+<thead><tr><th>Goal</th><th>Prompt</th></tr></thead>
+<tbody>
+<tr><td>Explore a dataset</td><td>“Attach a scratch Colab notebook. Download the Kaggle dataset owner/dataset-name with kagglehub, load the main CSV and report its shape, column types, missing values and summary statistics. Don’t copy the data to my computer.”</td></tr>
+<tr><td>Train on a GPU</td><td>“I set the runtime to T4 GPU. Confirm the GPU with get_runtime_info, train a classifier on owner/dataset-name, save metrics.json and confusion_matrix.png in /content/results, then copy both into ./results on my computer with colab_files.”</td></tr>
+<tr><td>Compare models</td><td>“Train logistic regression, random forest and gradient boosting on owner/dataset-name with 5-fold cross-validation. Print one table of accuracy, F1 and training time, and save it locally as results.csv.”</td></tr>
+<tr><td>Long run</td><td>“Write train.py that checkpoints to Google Drive every epoch. Mount Drive, start it as a training_job, and report the last 20 log lines every few minutes until it finishes.”</td></tr>
+<tr><td>Run my local script</td><td>“Upload model.py from this folder to /content with colab_files, install what it imports, run it and report the output.”</td></tr>
+</tbody>
+</table>
+<aside>Bring back results, not raw data. Printed output, metrics, tables, plots and small files return easily; <code>colab_files</code> moves them in 64 KB pieces. Save model weights and large outputs to Google Drive or a Kaggle dataset and download them from there.</aside>
 </section>
 
 <section id="gpu"><p class="label">Step 6 · optional</p><h2>GPUs and direct VMs</h2>

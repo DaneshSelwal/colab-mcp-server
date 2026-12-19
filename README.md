@@ -17,7 +17,7 @@
 
 Colab MCP Server connects an agent such as Codex to an open notebook through the Model Context Protocol (MCP). The server runs on your computer. Python runs in Colab, and you can watch the cells and outputs in your browser.
 
-> **Developer preview** · Start with a scratch notebook. Live Google sign-in and accelerator requests still need verification. This independent project is unaffiliated with Google.
+> **Status** · Notebook mode was verified against live Colab in December 2026: sign-in, cell editing and execution, files, jobs, runtime info, export and reconnect after a closed tab. Direct OAuth VM mode is experimental and not yet verified. Start with a scratch notebook. This independent project is unaffiliated with Google.
 
 ## Quick start
 
@@ -90,6 +90,7 @@ Restart the client and look for `colab_status` in its tool list. If configurable
 | Inspect a notebook | “List the cells and summarize what they do. Don’t run or edit anything.” |
 | Check GPU access | “Use get_runtime_info on the notebook and report the GPU name and free disk space. Leave the hardware unchanged.” |
 | Follow an experiment | “List training jobs and show the latest log lines for the running job.” |
+| Kaggle data on a GPU | “Download the Kaggle dataset owner/name with kagglehub, train a classifier and copy metrics.json back to ./results.” |
 | Export code | “Export the active notebook as a source-only .ipynb and save it locally as experiment.ipynb.” |
 
 See the [searchable tool reference](https://daneshselwal.github.io/colab-mcp-server/#tools) for all 26 commands.
@@ -140,6 +141,7 @@ For an attached notebook use `change_runtime(target="notebook", hardware="CPU", 
 - **Files.** `colab_files` supports list, mkdir, read and write below /content. Supply base64 data for writes, up to 65,536 decoded bytes. Continue with next_offset. An offset of zero creates a new file unless overwrite is true. Verify the result before appending. This API does not open files on the host. Browser calls can expose file chunks in notebook history.
 - **Jobs.** `training_job(action="start", code="print(42)")` runs a standalone Python subprocess. Use the returned job_id with status or cancel on the same target. Logs and scripts live under /content/.colab-mcp-jobs. Notebook helper calls (files, jobs, runtime probes, Drive mount) run in a temporary cell that is deleted after success when the frontend supports deletion. Failed helper cells stay for inspection. Jobs do not share notebook variables, survive VM deletion or automatically checkpoint. Write checkpoints from the training code to durable storage.
 - **Guide.** The [user guide](https://daneshselwal.github.io/colab-mcp-server/guide.html) walks through setup, client configuration, workflows and troubleshooting.
+- **Current Colab support.** The live frontend exposes cell listing, append, replace, run, Markdown, move and delete. It does not expose save, separate output reads, interrupt, restart or hardware changes; use the Colab menus for those.
 - **Trust.** Read [SECURITY.md](SECURITY.md) before using Drive or untrusted notebooks. Review the full [tool reference](https://daneshselwal.github.io/colab-mcp-server/#tools) in the documentation site.
 
 ## Verification and GitHub Pages
