@@ -101,6 +101,7 @@ See the [searchable tool reference](https://daneshselwal.github.io/colab-mcp-ser
 | Symptom | What to check |
 |---|---|
 | The agent cannot find the server | Run `uv --version`, check the absolute repository path and restart the client. Desktop apps may need the full path to the uv executable. |
+| The tab opened in the wrong Chrome profile | Click into a window of the right profile and call `attach_colab` again, or paste the URL from `connect_colab` into a tab of that profile. |
 | The tab did not open | Use `connect_colab` to obtain the private connection URL. Open it locally, sign in, then call `connect_colab` again. |
 | A call timed out | Check the existing cell and output before retrying. The kernel may still be running. |
 | A call failed with "Connection closed" | The tab closed or reloaded during the call. Call `attach_colab` to reconnect, then check the cell before retrying. |

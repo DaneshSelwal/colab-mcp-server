@@ -4,6 +4,9 @@ import base64
 import contextlib
 import importlib.util
 import io
+import os
+import stat
+import sys
 import tempfile
 import time
 import unittest
@@ -76,6 +79,97 @@ class TestCommands(unittest.TestCase):
             self.assertEqual(result["returncode"], rc)
             if not rc:
                 self.assertEqual(result["log"].strip(), "42")
+
+    def test_list_and_mkdir(self):
+        made = self.run_command(remote.files, action="mkdir", path="a/b")
+        self.assertTrue(Path(made["path"]).is_dir())
+        (Path(self.root) / "a" / "f.txt").write_text("x")
+        listing = self.run_command(remote.files, action="list", path="a")
+        self.assertEqual(
+            sorted((e["name"], e["type"]) for e in listing["entries"]),
+            [("b", "dir"), ("f.txt", "file")],
+        )
+        self.assertEqual(listing["next_offset"], 2)
+        page = self.run_command(remote.files, action="list", path="a", offset=1)
+        self.assertEqual(len(page["entries"]), 1)
+
+    def test_overwrite_and_bad_input(self):
+        call = lambda **kw: self.run_command(remote.files, path="o.bin", **kw)  # noqa: E731
+        call(action="write", data="YQ==")
+        call(action="write", data="Yg==", overwrite=True)
+        self.assertEqual((Path(self.root) / "o.bin").read_bytes(), b"b")
+        with self.assertRaises(ValueError):
+            call(action="delete")
+        with self.assertRaises(ValueError):
+            call(action="write", data="not base64!")
+        with self.assertRaises(ValueError):
+            call(action="read", offset=-1)
+
+    def test_job_list_and_invalid_ids(self):
+        job = self.run_command(remote.jobs, action="start", code="print(1)")
+        listed = self.run_command(remote.jobs, action="list")
+        self.assertIn(job["job_id"], listed["jobs"])
+        for bad in ("", "../x", "A" * 32):
+            with self.assertRaises(ValueError):
+                self.run_command(remote.jobs, action="status", job_id=bad)
+        with self.assertRaises(ValueError):
+            self.run_command(remote.jobs, action="start", code="   ")
+
+    @unittest.skipUnless(Path("/proc").is_dir(), "job liveness uses /proc (Linux)")
+    def test_job_cancel_stops_process(self):
+        job = self.run_command(
+            remote.jobs, action="start", code="import time; time.sleep(60)"
+        )
+        for _ in range(100):
+            status = self.run_command(
+                remote.jobs, action="status", job_id=job["job_id"]
+            )
+            if status["status"] == "running":
+                break
+            time.sleep(0.05)
+        self.assertEqual(status["status"], "running")
+        cancelled = self.run_command(remote.jobs, action="cancel", job_id=job["job_id"])
+        self.assertEqual(cancelled["status"], "termination_requested")
+        for _ in range(100):
+            final = self.run_command(remote.jobs, action="status", job_id=job["job_id"])
+            if final["status"] != "running":
+                break
+            time.sleep(0.05)
+        self.assertNotEqual(final["status"], "running")
+
+    @unittest.skipIf(sys.platform == "win32", "uses a shell script as nvidia-smi")
+    def test_gpu_rows_are_parsed(self):
+        bin_dir = Path(self.root) / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "nvidia-smi"
+        fake.write_text("#!/bin/sh\necho 'Tesla T4, 300, 15360, 7'\n")
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = f"{bin_dir}{os.pathsep}{old}"
+        try:
+            info = self.run_command(remote.resources)
+        finally:
+            os.environ["PATH"] = old
+        self.assertEqual(
+            info["gpus"],
+            [
+                {
+                    "name": "Tesla T4",
+                    "used_mib": "300",
+                    "total_mib": "15360",
+                    "utilization_percent": "7",
+                }
+            ],
+        )
+
+    def test_error_result_raises(self):
+        with self.assertRaises(RuntimeError):
+            remote.decode_result(
+                SimpleNamespace(
+                    status="error", error_name="X", error_value="boom", stderr=""
+                ),
+                "tag",
+            )
 
     def test_missing_marker_is_not_success(self):
         with self.assertRaises(RuntimeError):

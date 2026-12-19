@@ -212,6 +212,7 @@ kagglehub.model_upload(
 <tbody>
 <tr><td>The agent has no Colab tools</td><td>Run <code>python3 scripts/mcp_config.py</code> again and compare the paths with your client settings. Restart the client completely. In Claude Code, check <code>/mcp</code>.</td></tr>
 <tr><td>No browser tab opens</td><td>Ask the agent to call <code>connect_colab</code> and give you the connection URL. Open it yourself in the same computer’s browser, then ask the agent to call <code>connect_colab</code> again.</td></tr>
+<tr><td>The tab opens in the wrong Chrome profile or Google account</td><td>The server opens your default browser, usually in the profile window you used last. Click into a window of the right profile, then ask the agent to call <code>attach_colab</code> again. Or ask it to call <code>connect_colab</code>, then paste the connection URL into a tab of the right profile. Don’t share that URL.</td></tr>
 <tr><td>“Finish sign-in…”</td><td>Complete Google sign-in in the tab, then ask the agent to call <code>connect_colab</code>.</td></tr>
 <tr><td>“Call attach_colab before executing”</td><td>The tab was closed or never connected. Ask the agent to call <code>attach_colab</code>.</td></tr>
 <tr><td>“Connection closed”</td><td>The tab reloaded or closed during a call. Reconnect, then check the cell’s output before running it again.</td></tr>
