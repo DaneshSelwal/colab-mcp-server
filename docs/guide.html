@@ -27,6 +27,7 @@
 <li><a href="#first-run">Run your first cell</a></li>
 <li><a href="#workflows">Everyday workflows</a></li>
 <li><a href="#examples">Kaggle data examples</a></li>
+<li><a href="#save">Save models and results</a></li>
 <li><a href="#gpu">GPUs and direct VMs</a></li>
 <li><a href="#troubleshooting">Troubleshooting</a></li>
 <li><a href="#safety">Safety and privacy</a></li>
@@ -142,7 +143,60 @@ print(path)</pre>
 <tr><td>Run my local script</td><td>“Upload model.py from this folder to /content with colab_files, install what it imports, run it and report the output.”</td></tr>
 </tbody>
 </table>
-<aside>Bring back results, not raw data. Printed output, metrics, tables, plots and small files return easily; <code>colab_files</code> moves them in 64 KB pieces. Save model weights and large outputs to Google Drive or a Kaggle dataset and download them from there.</aside>
+<aside>Bring back results, not raw data. Printed output, metrics, tables, plots and small files return easily; <code>colab_files</code> moves them in 64 KB pieces. For model weights and large outputs, see <a href="#save">Save models and results</a>.</aside>
+</section>
+
+<section id="save"><p class="label">Keep your work</p><h2>Save models and results</h2>
+<p>Colab deletes <code>/content</code> when the runtime ends. Save anything you want to keep to Google Drive or Kaggle while the runtime is still running.</p>
+<div class="targets">
+<article><h4>Google Drive</h4>
+<p>The simplest choice for checkpoints and results during work. Files appear in your Drive and sync to your computer if you use Google Drive for desktop.</p>
+<p>Best for: checkpoints every epoch, logs, plots, CSVs and intermediate models.</p></article>
+<article><h4>Kaggle</h4>
+<p>Best for finished, versioned artifacts that you want to reuse in Colab or Kaggle notebooks, or share. It needs your Kaggle key in Colab Secrets.</p>
+<p>Best for: final model weights, processed datasets and result bundles.</p></article>
+</div>
+<h3>Google Drive</h3>
+<p>Ask your agent to call <code>mount_google_drive</code>, or run this in the notebook. Approve access in the Colab tab when Google asks.</p>
+<pre class="shell">from google.colab import drive
+drive.mount("/content/drive")
+
+import os, shutil
+out = "/content/drive/MyDrive/colab-mcp/run-001"
+os.makedirs(out, exist_ok=True)
+shutil.copytree("/content/results", out, dirs_exist_ok=True)
+# PyTorch example: torch.save(model.state_dict(), f"{out}/model.pt")</pre>
+<h3>Kaggle dataset</h3>
+<p>Put the files in one folder and upload it. The first upload creates the dataset. Later uploads with the same handle add a new version.</p>
+<pre class="shell">import kagglehub
+kagglehub.dataset_upload(
+    "your-username/my-results",      # owner/dataset-slug
+    "/content/results",              # folder to upload
+    version_notes="run-001: accuracy 0.91",
+)</pre>
+<h3>Kaggle model</h3>
+<p>Use Kaggle Models for trained weights. The handle has four parts: owner, model name, framework and variation.</p>
+<pre class="shell">import kagglehub
+kagglehub.model_upload(
+    "your-username/my-classifier/pyTorch/default",
+    "/content/model",                # folder with model files
+    license_name="Apache 2.0",
+    version_notes="epoch 10",
+)
+# Later, in any notebook:
+# path = kagglehub.model_download("your-username/my-classifier/pyTorch/default")</pre>
+<p>Check each new dataset or model’s visibility on kaggle.com before you upload anything sensitive. Kaggle’s own size and storage limits apply.</p>
+<h3>Prompts to try</h3>
+<table>
+<thead><tr><th>Goal</th><th>Prompt</th></tr></thead>
+<tbody>
+<tr><td>Checkpoints to Drive</td><td>“Mount Google Drive. Change train.py to save a checkpoint to /content/drive/MyDrive/colab-mcp/run-001 after every epoch and resume from the latest one if it exists. Start it as a training_job.”</td></tr>
+<tr><td>Results to Drive</td><td>“When training finishes, copy /content/results to /content/drive/MyDrive/colab-mcp/run-001 and list the files there.”</td></tr>
+<tr><td>Model to Kaggle</td><td>“Save the trained model in /content/model and upload it with kagglehub.model_upload as your-username/my-classifier/pyTorch/default with version notes giving the final accuracy.”</td></tr>
+<tr><td>Results to Kaggle</td><td>“Upload /content/results as a new version of the Kaggle dataset your-username/my-results with kagglehub.dataset_upload.”</td></tr>
+</tbody>
+</table>
+<aside>Only the summary needs to come back to your computer, such as metrics, tables and plots. Keep model weights in Drive or Kaggle and download them directly when you need them.</aside>
 </section>
 
 <section id="gpu"><p class="label">Step 6 · optional</p><h2>GPUs and direct VMs</h2>
