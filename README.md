@@ -16,7 +16,7 @@
 </p>
 
 ```sh
-uvx git+https://github.com/DaneshSelwal/colab-mcp-server
+uvx colab-mcp-server
 ```
 
 That one line downloads and starts the server. Your agent runs it for you: see the [quick start](https://github.com/DaneshSelwal/colab-mcp-server#quick-start).
@@ -29,12 +29,12 @@ Colab MCP Server connects an agent such as Codex to an open notebook through the
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/), [Git](https://git-scm.com/downloads) and a browser with access to Colab. uv gets Python 3.13 and the dependencies for you. Run the agent and server on the same computer as your browser. The notebook workflow uses your browser sign-in.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and a browser with access to Colab. uv gets Python 3.13 and the dependencies for you. Run the agent and server on the same computer as your browser. The notebook workflow uses your browser sign-in.
 
 ### 1. Download and check
 
 ```sh
-uvx git+https://github.com/DaneshSelwal/colab-mcp-server --help
+uvx colab-mcp-server --help
 ```
 
 This prints the options and exits. The first run downloads the dependencies, so later starts are quick. Without `--help` the server starts and waits silently for an MCP client.
@@ -44,13 +44,13 @@ This prints the options and exits. The first run downloads the dependencies, so 
 **Claude Code**
 
 ```sh
-claude mcp add --scope user colab -- uvx git+https://github.com/DaneshSelwal/colab-mcp-server
+claude mcp add --scope user colab -- uvx colab-mcp-server
 ```
 
 **Codex**
 
 ```sh
-codex mcp add colab -- uvx git+https://github.com/DaneshSelwal/colab-mcp-server
+codex mcp add colab -- uvx colab-mcp-server
 ```
 
 Long cells need a longer limit. Add these two lines under `[mcp_servers.colab]` in `~/.codex/config.toml`:
@@ -68,7 +68,7 @@ tool_timeout_sec = 300
     "colab": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["git+https://github.com/DaneshSelwal/colab-mcp-server"]
+      "args": ["colab-mcp-server"]
     }
   }
 }
@@ -81,7 +81,7 @@ tool_timeout_sec = 300
   "mcpServers": {
     "colab": {
       "command": "uvx",
-      "args": ["git+https://github.com/DaneshSelwal/colab-mcp-server"]
+      "args": ["colab-mcp-server"]
     }
   }
 }
@@ -90,9 +90,12 @@ tool_timeout_sec = 300
 Restart the client and look for `colab_status` in its tool list. If the client asks for a transport, choose **stdio**. If a desktop app cannot find `uvx`, use its full path, which `which uvx` (macOS, Linux) or `where uvx` (Windows) prints. The [user guide](https://daneshselwal.github.io/colab-mcp-server/guide.html#connect) shows where each client keeps its settings.
 
 <details>
-<summary>Install from PyPI</summary>
+<summary>Other ways to install</summary>
 
-The PyPI name is `colab-mcp-server`. Once [its PyPI page](https://pypi.org/project/colab-mcp-server/) exists, `uvx colab-mcp-server` and `pip install colab-mcp-server` will work too. Until then, use the GitHub line above. The similarly named `colab-mcp` on PyPI is someone else's package, not this project.
+- **pip:** `pip install colab-mcp-server` needs Python 3.13 or later and gives you the `colab-mcp-server` command. Use a separate environment.
+- **Newest code from GitHub:** use `git+https://github.com/DaneshSelwal/colab-mcp-server` in place of `colab-mcp-server` in any line above. This needs [Git](https://git-scm.com/downloads).
+
+The similarly named `colab-mcp` on PyPI is someone else's package, not this project.
 
 </details>
 
@@ -121,7 +124,7 @@ See the [searchable tool reference](https://daneshselwal.github.io/colab-mcp-ser
 
 | Symptom | What to check |
 |---|---|
-| The agent cannot find the server | Run `uvx git+https://github.com/DaneshSelwal/colab-mcp-server --help` in a terminal, then restart the client. Desktop apps may need the full path of `uvx`. |
+| The agent cannot find the server | Run `uvx colab-mcp-server --help` in a terminal, then restart the client. Desktop apps may need the full path of `uvx`. |
 | The first start times out | The first run downloads the dependencies. Run the `--help` line from step 1 once, then restart the client. |
 | The tab opened in the wrong Chrome profile | Click into a window of the right profile and call `attach_colab` again, or paste the URL from `connect_colab` into a tab of that profile. |
 | The tab did not open | Use `connect_colab` to obtain the private connection URL. Open it locally, sign in, then call `connect_colab` again. |
@@ -193,7 +196,7 @@ python3 scripts/check_site.py
 uv build --wheel
 ```
 
-CI checks the server on Python 3.13 and 3.14 with the locked, the newest and the oldest allowed dependencies. It also runs the one line install from GitHub on Linux, macOS and Windows, does the MCP handshake and lists the 26 tools. A separate job checks the static website and responsive layout. CI does not use a Google account.
+CI checks the server on Python 3.13 and 3.14 with the locked, the newest and the oldest allowed dependencies. It also runs the one line install from PyPI and from GitHub on Linux, macOS and Windows, does the MCP handshake and lists the 26 tools. A separate job checks the static website and responsive layout. CI does not use a Google account.
 
 The [documentation site](https://daneshselwal.github.io/colab-mcp-server/) is served from `main/docs`. Keep credentials and connection artifacts out of that directory. See the [release checklist](https://github.com/DaneshSelwal/colab-mcp-server/blob/main/RELEASE_CHECKLIST.md) before publishing a release.
 

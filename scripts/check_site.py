@@ -53,7 +53,7 @@ def check():
                     assert url.fragment in parsed[url.path].ids, link
             elif url.fragment:
                 assert url.fragment in page.ids, (name, link)
-    line = "uvx git+https://github.com/DaneshSelwal/colab-mcp-server"
+    line = "uvx colab-mcp-server"
     readme = (root / "README.md").read_text()
     for name, text in {
         "README.md": readme,

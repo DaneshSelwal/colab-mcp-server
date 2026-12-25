@@ -20,7 +20,7 @@
 <p class="label">User guide</p>
 <h1>From zero to your <em>first Colab cell.</em></h1>
 <p>Follow the steps in order. Setup takes a few minutes and one line:</p>
-<pre class="shell">uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
+<pre class="shell">uvx colab-mcp-server</pre>
 <p>You need a Google account that can open Colab. Your agent, this server and your browser must run on the same computer.</p>
 <ol class="toc" aria-label="Contents">
 <li><a href="#requirements">Install the requirements</a></li>
@@ -41,22 +41,22 @@
 <section id="requirements"><p class="label">Step 1</p><h2>Install the requirements</h2>
 <ul>
 <li><strong>uv</strong>, which gets Python 3.13 and every dependency for you. Its <code>uvx</code> command runs the server. <a href="https://docs.astral.sh/uv/getting-started/installation/">Install uv ↗</a></li>
-<li><strong>Git</strong>, which uv uses to download the code. <a href="https://git-scm.com/downloads">Install Git ↗</a></li>
 <li><strong>An MCP client</strong> such as Claude Code, Codex CLI, Claude Desktop, Cursor or VS Code.</li>
 <li><strong>A desktop browser</strong> signed in to the Google account you use for Colab.</li>
 </ul>
-<p>Check the installation in a new terminal. Both commands should print a version number.</p>
-<pre class="shell">uvx --version
-git --version</pre>
+<p>Check the installation in a new terminal. It should print a version number.</p>
+<pre class="shell">uvx --version</pre>
 </section>
 
 <section id="install"><p class="label">Step 2</p><h2>Download and check the server</h2>
 <p>Run this once in a terminal, from any folder:</p>
-<pre class="shell">uvx git+https://github.com/DaneshSelwal/colab-mcp-server --help</pre>
+<pre class="shell">uvx colab-mcp-server --help</pre>
 <p>It downloads the server, prints its options and exits. The first run takes longer because it fetches the dependencies. After that, your agent can start the server quickly. Nothing is added to your system Python.</p>
 <p>Without <code>--help</code>, the server starts and waits silently for an MCP client. That is normal. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it.</p>
-<details><summary>Install from PyPI</summary>
-<p>The PyPI name is <code>colab-mcp-server</code>. Once <a href="https://pypi.org/project/colab-mcp-server/">its PyPI page ↗</a> exists, <code>uvx colab-mcp-server</code> and <code>pip install colab-mcp-server</code> will work too. Until then, use the GitHub line above. The similarly named <code>colab-mcp</code> on PyPI is someone else's package, not this project.</p></details>
+<details><summary>Other ways to install</summary>
+<p><strong>pip:</strong> <code>pip install colab-mcp-server</code> needs Python 3.13 or later and gives you the <code>colab-mcp-server</code> command. Use a separate environment.</p>
+<p><strong>Newest code from GitHub:</strong> use <code>git+https://github.com/DaneshSelwal/colab-mcp-server</code> in place of <code>colab-mcp-server</code> in any line of this guide. This needs <a href="https://git-scm.com/downloads">Git ↗</a>.</p>
+<p>The similarly named <code>colab-mcp</code> on PyPI is someone else's package, not this project.</p></details>
 </section>
 
 <section id="connect"><p class="label">Step 3</p><h2>Connect your agent</h2>
@@ -65,7 +65,7 @@ git --version</pre>
   "mcpServers": {
     "colab": {
       "command": "uvx",
-      "args": ["git+https://github.com/DaneshSelwal/colab-mcp-server"]
+      "args": ["colab-mcp-server"]
     }
   }
 }</pre>
@@ -73,11 +73,11 @@ git --version</pre>
 <div class="clients">
 <article><h3>Claude Code</h3>
 <p>Run this once. It registers the server for all your projects.</p>
-<pre class="shell">claude mcp add --scope user colab -- uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
+<pre class="shell">claude mcp add --scope user colab -- uvx colab-mcp-server</pre>
 <p>Start a new session with <code>claude</code> and type <code>/mcp</code>. You should see <strong>colab</strong> marked as connected.</p></article>
 <article><h3>Codex CLI</h3>
 <p>Run this once, then restart Codex.</p>
-<pre class="shell">codex mcp add colab -- uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
+<pre class="shell">codex mcp add colab -- uvx colab-mcp-server</pre>
 <p>For long cells, add <code>startup_timeout_sec = 180</code> and <code>tool_timeout_sec = 300</code> on two lines under <code>[mcp_servers.colab]</code> in <code>~/.codex/config.toml</code>.</p></article>
 <article><h3>Claude Desktop</h3>
 <p>Open <strong>Settings → Developer → Edit Config</strong>. Merge the <code>colab</code> entry above into the existing <code>mcpServers</code> object, save, then quit and reopen the app.</p></article>
@@ -90,7 +90,7 @@ git --version</pre>
     "colab": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["git+https://github.com/DaneshSelwal/colab-mcp-server"]
+      "args": ["colab-mcp-server"]
     }
   }
 }</pre>
@@ -220,7 +220,7 @@ kagglehub.model_upload(
 <section id="gpu"><p class="label">Step 6 · optional</p><h2>GPUs and direct VMs</h2>
 <p><strong>In your notebook:</strong> the easiest way to get a GPU is <strong>Runtime → Change runtime type</strong> in the Colab tab. Then ask your agent to run <code>get_runtime_info</code> to confirm what you received.</p>
 <p><strong>Direct VM:</strong> an advanced mode. The server requests its own Colab VM through OAuth, separate from any tab. It needs your own desktop OAuth client file, and it can use your compute units.</p>
-<pre class="shell">uvx git+https://github.com/DaneshSelwal/colab-mcp-server --client-oauth-config /path/outside/repo/client.json</pre>
+<pre class="shell">uvx colab-mcp-server --client-oauth-config /path/outside/repo/client.json</pre>
 <p>Then ask: <em>“change_runtime target direct, hardware GPU, accelerator T4, then get_runtime_info target direct.”</em> When you’re done, have the agent disconnect the direct runtime with <code>confirm_reset=true</code> so the VM is released. See the <a href="https://github.com/DaneshSelwal/colab-mcp-server#direct-runtime-setup">direct runtime notes ↗</a>.</p>
 </section>
 
@@ -253,7 +253,7 @@ kagglehub.model_upload(
 
 <section id="update"><p class="label">Maintenance</p><h2>Update or remove</h2>
 <p>To update, run this in a terminal, then restart your agent:</p>
-<pre class="shell">uvx --refresh git+https://github.com/DaneshSelwal/colab-mcp-server --version</pre>
+<pre class="shell">uvx --refresh colab-mcp-server --version</pre>
 <p>To remove the server, delete its entry from your client settings. For Claude Code, run <code>claude mcp remove colab</code>. For Codex, run <code>codex mcp remove colab</code>. Delete <code>~/.colab-mcp-auth-token.json</code> as well if you used a direct VM.</p>
 </section>
 

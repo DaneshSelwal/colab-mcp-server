@@ -20,7 +20,7 @@
 <div><p class="label">Colab MCP Server · Preview</p>
 <h1>Run your agent’s code <em>in Colab.</em></h1>
 <p>Use your coding agent to edit notebook cells, check GPU usage and follow training logs from your editor.</p>
-<pre class="shell">uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
+<pre class="shell">uvx colab-mcp-server</pre>
 <a class="button" href="guide.html">Read the setup guide <span>→</span></a></div>
 <figure aria-label="Example notebook session">
 <figcaption><span>scratch.ipynb</span> Example</figcaption>
@@ -42,20 +42,20 @@
 </figure>
 </section>
 <section id="install"><p class="label">Quick start</p><h2>Connect from your computer</h2>
-<p>The server runs on your computer. You need <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, which gets Python for you, and <a href="https://git-scm.com/downloads">Git</a>. Use the same computer for the agent and browser.</p>
+<p>The server runs on your computer. You need <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, which gets Python for you. Use the same computer for the agent and browser.</p>
 <h3>1. Add it to your agent</h3>
 <p>Download the server and check that it starts. This prints its options and exits:</p>
-<pre class="shell">uvx git+https://github.com/DaneshSelwal/colab-mcp-server --help</pre>
+<pre class="shell">uvx colab-mcp-server --help</pre>
 <p>Claude Code:</p>
-<pre class="shell">claude mcp add --scope user colab -- uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
+<pre class="shell">claude mcp add --scope user colab -- uvx colab-mcp-server</pre>
 <p>Codex:</p>
-<pre class="shell">codex mcp add colab -- uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
+<pre class="shell">codex mcp add colab -- uvx colab-mcp-server</pre>
 <p>Claude Desktop, Cursor and most other clients:</p>
 <pre class="shell">{
   "mcpServers": {
     "colab": {
       "command": "uvx",
-      "args": ["git+https://github.com/DaneshSelwal/colab-mcp-server"]
+      "args": ["colab-mcp-server"]
     }
   }
 }</pre>

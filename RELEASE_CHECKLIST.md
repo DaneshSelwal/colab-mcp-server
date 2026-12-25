@@ -34,7 +34,6 @@ Keep the developer preview label until the following checks pass for the revisio
 
 ## PyPI
 
-- [ ] Once only, on pypi.org: add a pending trusted publisher for project colab-mcp-server with owner DaneshSelwal, repository colab-mcp-server, workflow release.yml and environment pypi.
 - [ ] Set the version in pyproject.toml, run `uv lock` and merge to main with green checks. Run the Release workflow by hand to rehearse the build.
 - [ ] Push the matching tag, for example v0.3.0. The Release workflow tests, publishes to PyPI and then makes the GitHub release.
-- [ ] Check `uvx colab-mcp-server --version` in a clean directory. After the first release, move the PyPI line to the top of the README, website and guide.
+- [ ] Check that the PyPI install workflow, which the release starts, passes on Linux, macOS and Windows.
