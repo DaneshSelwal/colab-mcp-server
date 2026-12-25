@@ -1,0 +1,88 @@
+name: Release
+
+# Tag vX.Y.Z -> build the sdist and wheel, test them, publish to PyPI with trusted publishing and make
+# the GitHub release. A manual run only builds and tests.
+# One-time PyPI setup: add a (pending) trusted publisher for project "colab-mcp-server": owner
+# DaneshSelwal, repository colab-mcp-server, workflow release.yml, environment pypi.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          test "v$version" = "$GITHUB_REF_NAME"
+      - name: Build and check
+        run: |
+          pipx run build
+          pipx run twine check --strict dist/*
+          python scripts/check_package.py dist
+      - name: Test the installed wheel outside the source tree
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          # By name, as "pip install colab-mcp-server" and "uvx colab-mcp-server" will do it.
+          python -m pip install --find-links dist "colab-mcp-server==$version"
+          python -m pip install pytest pytest-asyncio
+          pipx install uv
+          cd "$RUNNER_TEMP"
+          colab-mcp-server --version
+          python -m pytest -q "$GITHUB_WORKSPACE/tests" -p no:cacheprovider
+          python "$GITHUB_WORKSPACE/scripts/check_install.py" --version "$version" colab-mcp-server
+          python "$GITHUB_WORKSPACE/scripts/check_install.py" --version "$version" colab-mcp
+          python "$GITHUB_WORKSPACE/scripts/check_install.py" --version "$version" \
+            uvx --find-links "$GITHUB_WORKSPACE/dist" colab-mcp-server
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  pypi:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/colab-mcp-server
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # Runs last, so a GitHub release never appears without its PyPI package.
+  github-release:
+    needs: pypi
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - run: cd dist && sha256sum -- * > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*

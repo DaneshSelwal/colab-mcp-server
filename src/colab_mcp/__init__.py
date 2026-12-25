@@ -19,6 +19,7 @@ import logging
 import os
 import sys
 import tempfile
+from importlib import metadata
 
 from fastmcp import FastMCP
 from fastmcp.utilities import logging as fastmcp_logger
@@ -27,7 +28,12 @@ from colab_mcp import auth, runtime
 from colab_mcp.notebook_control import NotebookController
 from colab_mcp.session import ColabSessionProxy
 
-mcp = FastMCP(name="ColabMCP")
+try:
+    __version__ = metadata.version("colab-mcp-server")
+except metadata.PackageNotFoundError:  # running from a source tree
+    __version__ = "0+unknown"
+
+mcp = FastMCP(name="ColabMCP", version=__version__)
 
 
 def init_logger(logdir):
@@ -47,6 +53,9 @@ def init_logger(logdir):
 def parse_args(v):
     parser = argparse.ArgumentParser(
         description="ColabMCP is an MCP server that lets you interact with Colab."
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"colab-mcp-server {__version__}"
     )
     parser.add_argument(
         "-l",

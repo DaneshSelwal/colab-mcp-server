@@ -11,27 +11,111 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}  # otherwise .python-version selects 3.13 for both
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install uv==0.11.8
-      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: uv sync --locked
       - run: uv run --frozen ruff check --isolated --select E9,F,I src tests scripts
       - run: uv run --frozen python scripts/smoke_test.py
       - run: uv run --frozen pytest tests -q --cov=colab_mcp --cov-report=term-missing
       - run: uv build --wheel
+
+  # What pip and uvx users get: no lockfile, the newest versions that pyproject.toml allows.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build and check
+        run: |
+          pipx run build
+          pipx run twine check --strict dist/*
+          python scripts/check_package.py dist
+      - name: Install the wheel with pip and test it outside the source tree
+        run: |
+          python -m pip install dist/*.whl
+          python -m pip install pytest pytest-asyncio
+          python -m pip check
+          python -m pip freeze
+          cd "$RUNNER_TEMP"
+          python -m pytest -q "$GITHUB_WORKSPACE/tests" -p no:cacheprovider
+          python "$GITHUB_WORKSPACE/scripts/check_install.py" colab-mcp-server
+          python "$GITHUB_WORKSPACE/scripts/check_install.py" colab-mcp
+
+  # The other end of the limits: the oldest direct dependencies that pyproject.toml allows.
+  oldest-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: pipx install uv
+      - run: |
+          uv venv --python 3.13 "$RUNNER_TEMP/oldest"
+          . "$RUNNER_TEMP/oldest/bin/activate"
+          uv pip install --resolution lowest-direct .
+          uv pip install pytest pytest-asyncio
+          uv pip freeze
+          cd "$RUNNER_TEMP"
+          python -m pytest -q "$GITHUB_WORKSPACE/tests" -p no:cacheprovider
+          python "$GITHUB_WORKSPACE/scripts/check_install.py" colab-mcp-server
+
+  # The real one line install from GitHub, with the newest uv and no Python setup, like a new user.
+  # On main this is the documented line. Elsewhere it is pinned to the commit under test.
+  one-line-install:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: pipx install uv
+      - name: Handshake and tool list
+        run: |
+          source="git+https://github.com/$REPOSITORY"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then source="$source@$REVISION"; fi
+          python=$(command -v python3 || command -v python)
+          "$python" --version
+          uv --version
+          cd "$RUNNER_TEMP"
+          "$python" "$GITHUB_WORKSPACE/scripts/check_install.py" uvx "$source"
+          "$python" "$GITHUB_WORKSPACE/scripts/check_install.py" uvx --from "$source" colab-mcp
+
   documentation:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: python scripts/check_site.py

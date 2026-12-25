@@ -6,7 +6,8 @@ Keep the developer preview label until the following checks pass for the revisio
 
 - [ ] Install from the lockfile on clean Python 3.13 and 3.14 runners.
 - [ ] Pass lint, unit tests, the local MCP stdio handshake and the smoke test.
-- [ ] Build and install the wheel in a clean environment and verify the colab-mcp entry point.
+- [ ] Build and install the wheel in a clean environment and verify both entry points, colab-mcp-server and colab-mcp.
+- [ ] Pass the one line install from GitHub on Linux, macOS and Windows with the handshake and all 26 tools.
 - [ ] Verify the documentation registry, search input, asset links and mobile and desktop layouts.
 
 ## Disposable notebook
@@ -29,4 +30,11 @@ Keep the developer preview label until the following checks pass for the revisio
 
 - [ ] Review the staged diff and history for secrets, tokens, user paths, logs and notebook output.
 - [ ] Confirm original copyright and license notices. Review the support matrix and unresolved issues.
-- [ ] Publish only docs through Pages. Check the deployed site and clone instructions from a clean directory.
+- [ ] Publish only docs through Pages. Check the deployed site and the one line install from a clean directory.
+
+## PyPI
+
+- [ ] Once only, on pypi.org: add a pending trusted publisher for project colab-mcp-server with owner DaneshSelwal, repository colab-mcp-server, workflow release.yml and environment pypi.
+- [ ] Set the version in pyproject.toml, run `uv lock` and merge to main with green checks. Run the Release workflow by hand to rehearse the build.
+- [ ] Push the matching tag, for example v0.3.0. The Release workflow tests, publishes to PyPI and then makes the GitHub release.
+- [ ] Check `uvx colab-mcp-server --version` in a clean directory. After the first release, move the PyPI line to the top of the README, website and guide.

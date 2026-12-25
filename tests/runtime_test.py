@@ -78,7 +78,6 @@ def test_kernel_client_property(runtime_tool):
         mock.patch(
             "jupyter_kernel_client.KernelClient",
             return_value=mock_kc_instance,
-            create=True,
         ),
     ):
         mock_assignment_prop.return_value = mock_assignment
@@ -87,6 +86,24 @@ def test_kernel_client_property(runtime_tool):
         # Test memoization
         assert runtime_tool.kernel_client == mock_kc_instance
         assert mock_kc_instance.start.call_count == 1
+
+
+def test_kernel_client_accepts_our_arguments(runtime_tool):
+    """Build the real class, so a renamed or changed dependency API fails here."""
+    assignment = mock.Mock()
+    assignment.runtime_proxy_info.url = "http://127.0.0.1:9"
+    assignment.runtime_proxy_info.token = "synthetic"
+    with (
+        mock.patch.object(
+            runtime.ColabRuntimeTool,
+            "assignment",
+            new_callable=mock.PropertyMock,
+            return_value=assignment,
+        ),
+        mock.patch("jupyter_kernel_client.KernelClient.start") as start,
+    ):
+        assert callable(runtime_tool.kernel_client.execute)
+        start.assert_called_once()
 
 
 def test_start(runtime_tool):

@@ -1,37 +1,60 @@
 [project]
-name = "colab-mcp"
-version = "0.2.0"
-description = "An MCP server for Colab"
+name = "colab-mcp-server"
+version = "0.3.0"
+description = "MCP server that lets a local coding agent run Python in Google Colab notebooks. Independent, based on googlecolab/colab-mcp."
 readme = "README.md"
-authors = [
-    { name = "Tyler Pirtle", email = "rtp@google.com" },
-    { name = "Josie Cuff", email = "josiecuff@google.com" },
-]
+authors = [{ name = "Danesh Selwal" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
+keywords = ["mcp", "model context protocol", "google colab", "jupyter", "notebook", "coding agent", "gpu"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development",
+]
+# uvx and pip ignore uv.lock, so these limits decide what users get. Each upper
+# limit stops before the next untested major version. CI tests both ends.
 dependencies = [
-    "anyio>=4.5",
-    "fastmcp>=2.2.0,<3.0.0",
-    "mcp[cli]>=1.20.0",
-    "pydantic>=2.12.3,<3.0.0",
-    "requests>=2.32.5",
-    "websockets>=15.0.1",
-    "requests-oauth2client>=0.4.0",
-    "google-auth-oauthlib>=0.7.0",
-    "jupyter-kernel-client>=0.9.0",
+    "anyio>=4.7,<5",
+    "fastmcp>=2.14.7,<3",
+    "google-auth>=2.15,<3",
+    "google-auth-oauthlib>=1.2,<2",
+    # 0.11 is the first version that sends Colab's proxy token parameter.
+    # 1.0 renamed KernelClient.
+    "jupyter-kernel-client>=0.11,<1",
+    "mcp[cli]>=1.24,<2",
+    "pydantic>=2.12.3,<3",
+    "requests>=2.32.5,<3",
+    "websockets>=15.0.1,<18",
 ]
 
 [project.scripts]
+colab-mcp-server = "colab_mcp:main"
+# The original command name. Existing client settings use it.
 colab-mcp = "colab_mcp:main"
 
+[project.urls]
+Homepage = "https://daneshselwal.github.io/colab-mcp-server/"
+Documentation = "https://daneshselwal.github.io/colab-mcp-server/guide.html"
+Repository = "https://github.com/DaneshSelwal/colab-mcp-server"
+Issues = "https://github.com/DaneshSelwal/colab-mcp-server/issues"
+Releases = "https://github.com/DaneshSelwal/colab-mcp-server/releases"
+"Based on" = "https://github.com/googlecolab/colab-mcp"
+
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
     "coverage>=7.13.1",
-    "fastmcp>=2.2.0",
-    "jupyter-kernel-client",
     "pytest>=8.4.2",
     "pytest-asyncio>=1.2.0",
     "pytest-cov>=7.0.0",
@@ -55,3 +78,6 @@ asyncio_mode = "strict"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/colab_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/docs", "/scripts", "/SECURITY.md"]

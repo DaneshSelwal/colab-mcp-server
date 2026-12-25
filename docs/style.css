@@ -61,3 +61,5 @@ td:first-child{width:30%;font-weight:600}
 details{margin:1.4em 0;max-width:800px}summary{cursor:pointer;font-weight:600}
 code{overflow-wrap:anywhere}
 @media(max-width:800px){.toc{columns:1}th,td{display:block;width:auto!important;padding:6px 0}thead{display:none}tr{display:block;border-top:1px solid var(--line);padding:8px 0}td{border:0}}
+.clients .shell{padding:16px;border-radius:10px;font-size:.82rem}
+.hero .shell{margin-top:1.4em;padding:18px;border-radius:10px}

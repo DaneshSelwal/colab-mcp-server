@@ -1,3 +1,4 @@
+from importlib import metadata
 from unittest import mock
 
 import pytest
@@ -11,6 +12,23 @@ def test_parse_args_defaults():
     assert args.enable_proxy is True
     assert args.client_oauth_config == "colab-mcp-oauth-config.json"
     assert args.log is not None
+
+
+def test_version_flag(capsys):
+    with pytest.raises(SystemExit) as stop:
+        parse_args(["--version"])
+    assert stop.value.code == 0
+    version = metadata.version("colab-mcp-server")
+    assert capsys.readouterr().out.strip() == f"colab-mcp-server {version}"
+
+
+def test_both_commands_start_the_server():
+    scripts = metadata.distribution("colab-mcp-server").entry_points
+    commands = {s.name: s.value for s in scripts if s.group == "console_scripts"}
+    assert commands == {
+        "colab-mcp-server": "colab_mcp:main",
+        "colab-mcp": "colab_mcp:main",
+    }
 
 
 def test_parse_args_custom():

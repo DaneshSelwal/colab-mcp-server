@@ -53,6 +53,19 @@ def check():
                     assert url.fragment in parsed[url.path].ids, link
             elif url.fragment:
                 assert url.fragment in page.ids, (name, link)
+    line = "uvx git+https://github.com/DaneshSelwal/colab-mcp-server"
+    readme = (root / "README.md").read_text()
+    for name, text in {
+        "README.md": readme,
+        **{name: (docs / name).read_text() for name in pages},
+    }.items():
+        clone = text.find("git clone")
+        assert 0 < text.find(line) and (clone < 0 or text.find(line) < clone), name
+        # The PyPI project colab-mcp belongs to someone else.
+        assert not re.search(r"(?:uvx|pip install|tool install) colab-mcp(?!-server)", text), name
+    # PyPI shows the README without the repository, so every link must be absolute.
+    for link in re.findall(r"\]\(([^)\s]+)\)|(?:href|src)=\"([^\"]+)\"", readme):
+        assert "".join(link).startswith("https://"), link
     html = (docs / "index.html").read_text()
     names = set()
     for filename in ("notebook_control.py", "operations.py"):

@@ -20,6 +20,7 @@
 <div><p class="label">Colab MCP Server · Preview</p>
 <h1>Run your agent’s code <em>in Colab.</em></h1>
 <p>Use your coding agent to edit notebook cells, check GPU usage and follow training logs from your editor.</p>
+<pre class="shell">uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
 <a class="button" href="guide.html">Read the setup guide <span>→</span></a></div>
 <figure aria-label="Example notebook session">
 <figcaption><span>scratch.ipynb</span> Example</figcaption>
@@ -41,14 +42,24 @@
 </figure>
 </section>
 <section id="install"><p class="label">Quick start</p><h2>Connect from your computer</h2>
-<p>This page is static. The server runs locally with Python 3.13+ and <a href="https://docs.astral.sh/uv/">uv</a>. Use the same computer for the agent and browser.</p>
-<h3>1. Install the development build</h3>
-<pre class="shell">git clone https://github.com/DaneshSelwal/colab-mcp-server.git
-cd colab-mcp-server
-uv sync --frozen</pre>
-<p>Then print the configuration for your client, with your paths filled in. Use <code>claude-code</code>, <code>codex</code>, <code>json</code> or <code>vscode</code>:</p>
-<pre class="shell">python3 scripts/mcp_config.py claude-code</pre>
-<p>The <a href="guide.html#connect">user guide</a> shows where to paste it for Claude Code, Codex, Claude Desktop, Cursor and VS Code.</p>
+<p>The server runs on your computer. You need <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, which gets Python for you, and <a href="https://git-scm.com/downloads">Git</a>. Use the same computer for the agent and browser.</p>
+<h3>1. Add it to your agent</h3>
+<p>Download the server and check that it starts. This prints its options and exits:</p>
+<pre class="shell">uvx git+https://github.com/DaneshSelwal/colab-mcp-server --help</pre>
+<p>Claude Code:</p>
+<pre class="shell">claude mcp add --scope user colab -- uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
+<p>Codex:</p>
+<pre class="shell">codex mcp add colab -- uvx git+https://github.com/DaneshSelwal/colab-mcp-server</pre>
+<p>Claude Desktop, Cursor and most other clients:</p>
+<pre class="shell">{
+  "mcpServers": {
+    "colab": {
+      "command": "uvx",
+      "args": ["git+https://github.com/DaneshSelwal/colab-mcp-server"]
+    }
+  }
+}</pre>
+<p>The <a href="guide.html#connect">user guide</a> shows where to paste it, and has the VS Code settings. To change the code, <a href="guide.html#develop">work from a clone</a>.</p>
 <h3>2. Try a scratch notebook</h3>
 <p>Give your agent this prompt.</p>
 <blockquote>Call attach_colab. After it connects, use run_colab_code to print 6 * 7 and report stdout. Stop if the notebook cannot connect.</blockquote>
@@ -95,5 +106,5 @@ uv sync --frozen</pre>
 <p>Notebook mode was verified against live Colab in December 2026, including reconnecting after a closed tab. Direct OAuth VM mode is experimental and not yet verified. Start with a disposable notebook and review all code before running it.</p>
 <p><a href="https://github.com/DaneshSelwal/colab-mcp-server/blob/main/RELEASE_CHECKLIST.md">Release checklist ↗</a> · <a href="https://research.google.com/colaboratory/faq.html">Colab limits ↗</a></p></section>
 </main>
-<footer>Colab MCP Server · Apache 2.0 · Independent project, unaffiliated with Google</footer>
+<footer>Colab MCP Server · Apache 2.0 · Independent, extended version based on <a href="https://github.com/googlecolab/colab-mcp">googlecolab/colab-mcp</a>, not affiliated with Google</footer>
 </body></html>
